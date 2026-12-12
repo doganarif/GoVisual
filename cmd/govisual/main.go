@@ -42,6 +42,10 @@ func run(args []string, out, diagnostics io.Writer) int {
 		return 0
 	}
 	cmd := args[0]
+	if cmd == "version" || cmd == "--version" {
+		fmt.Fprintln(out, "govisual 3.0.0")
+		return 0
+	}
 	if cmd == "diff" {
 		ok, err := diff(args[1:], out)
 		if err != nil {

@@ -3,12 +3,13 @@ package govisual
 import (
 	"context"
 	"crypto/subtle"
-	"github.com/doganarif/govisual/v3/internal/middleware"
-	"github.com/doganarif/govisual/v3/review"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/review"
 
 	"github.com/doganarif/govisual/v3/internal/profiling"
 	"github.com/doganarif/govisual/v3/store"

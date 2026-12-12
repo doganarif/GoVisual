@@ -141,4 +141,3 @@ For a CI summary, run `govisual verify -url "$DASHBOARD" -variant current -markd
 - The dashboard keeps the last full review in memory. Export JSON before restarting. Avoid sharing raw JSON without checking case names, paths, hostnames and digests.
 - The CLI accepts local HTTP dashboards on loopback and ignores proxies and redirects. For protected dashboards use the authenticated browser. No CLI credentials are stored.
 - Dashboard review and goroutine sampling are disabled when remote access is enabled. MCP requires separate registration with `gvmcp.WithReview(suite)`.
-

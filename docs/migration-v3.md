@@ -20,4 +20,3 @@ The v3 core and its add-ons share the same request and store types. Upgrade impo
 5. The dashboard exposes a loopback-only review endpoint if configured. The MCP add-on accepts the same suite as a separate option. Test handlers must inject isolated dependencies.
 
 Read the [behavior review guide](behavior-review.md) to add your first case. See the [v2 documentation](https://github.com/doganarif/GoVisual/tree/v2.0.1) for older projects.
-

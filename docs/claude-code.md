@@ -55,7 +55,7 @@ A typical session once the tools are connected:
 
 1. **`get_last_error`** — the most recent 4xx/5xx/panic with full context. The usual starting point.
 2. **`get_debug_context`** with the request id — request line, headers, bodies, application logs, SQL queries, outbound calls, and panic stack as one readable report.
-3. Save a local fixture or use persistent storage before restarting the app. In-memory request IDs do not survive a restart.
+3. Save a local fixture or use persistent storage before applying the fix and restarting the app. In-memory request IDs do not survive a restart.
 4. For authorized live replay with a persisted capture, **`diff_replay`** with the same id — replays the captured request against the running app and reports `status changed: 500 -> 200` (or that nothing changed).
 5. **`save_as_test`** — turn the request that used to fail into a regression test.
 

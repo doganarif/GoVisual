@@ -5,8 +5,6 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"github.com/doganarif/govisual/v3/internal/middleware"
-	"github.com/doganarif/govisual/v3/review"
 	"io"
 	"io/fs"
 	"net"
@@ -17,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/review"
 
 	"github.com/doganarif/govisual/v3/internal/profiling"
 	"github.com/doganarif/govisual/v3/store"
