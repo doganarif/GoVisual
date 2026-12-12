@@ -1,11 +1,11 @@
 # Storage Backends
 
-GoVisual's core module (`github.com/doganarif/govisual/v2`) has no database drivers. Each storage backend lives in its own Go module under `store/`. Pull in only what you use.
+GoVisual's core module (`github.com/doganarif/govisual/v3`) has no database drivers. Each storage backend lives in its own Go module under `store/`. Pull in only what you use.
 
 All backends implement `store.Store` and are passed to govisual via `WithStore`:
 
 ```go
-import "github.com/doganarif/govisual/v2"
+import "github.com/doganarif/govisual/v3"
 
 handler := govisual.Wrap(mux, govisual.WithStore(myStore))
 ```
@@ -17,7 +17,7 @@ No install required. When no `WithStore` option is given, govisual creates an in
 You can also create one explicitly and share it — for example, to expose it to the MCP server:
 
 ```go
-import "github.com/doganarif/govisual/v2/store"
+import "github.com/doganarif/govisual/v3/store"
 
 st := store.NewMemory(500) // capacity
 handler := govisual.Wrap(mux, govisual.WithStore(st))
@@ -28,13 +28,13 @@ Logs are lost on restart. Suitable for development.
 ## PostgreSQL
 
 ```bash
-go get github.com/doganarif/govisual/store/postgres
+go get github.com/doganarif/govisual/store/postgres/v2
 ```
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/postgres"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/postgres/v2"
 )
 
 pg, err := postgres.New(
@@ -77,13 +77,13 @@ CREATE TABLE IF NOT EXISTS govisual_requests (
 ## Redis
 
 ```bash
-go get github.com/doganarif/govisual/store/redis
+go get github.com/doganarif/govisual/store/redis/v2
 ```
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/redis"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/redis/v2"
 )
 
 rdb, err := redis.New(
@@ -104,15 +104,15 @@ Each request is stored as a JSON string keyed by `govisual:{id}`. A sorted set n
 ## SQLite
 
 ```bash
-go get github.com/doganarif/govisual/store/sqlite
+go get github.com/doganarif/govisual/store/sqlite/v2
 ```
 
 The SQLite module does not import a driver — it calls `sql.Open("sqlite3", path)` and expects the caller to have one registered. Import your preferred driver before calling `New`:
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/sqlite"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/sqlite/v2"
     _ "github.com/ncruces/go-sqlite3/driver"
     _ "github.com/ncruces/go-sqlite3/embed"
 )
@@ -137,8 +137,8 @@ If your application already opens a SQLite database, pass that `*sql.DB` to avoi
 ```go
 import (
     "database/sql"
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/sqlite"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/sqlite/v2"
     _ "github.com/mattn/go-sqlite3"
 )
 
@@ -181,13 +181,13 @@ CREATE TABLE IF NOT EXISTS govisual_requests (
 ## MongoDB
 
 ```bash
-go get github.com/doganarif/govisual/store/mongodb
+go get github.com/doganarif/govisual/store/mongodb/v2
 ```
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/mongodb"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/mongodb/v2"
 )
 
 mdb, err := mongodb.New(
@@ -221,7 +221,7 @@ A descending index on `timestamp` is created automatically. The `go.mongodb.org/
 `store.WithNotify` wraps any `store.Store` and signals subscribers after each `Add`. The dashboard uses it for live updates without polling:
 
 ```go
-import "github.com/doganarif/govisual/v2/store"
+import "github.com/doganarif/govisual/v3/store"
 
 st := store.WithNotify(store.NewMemory(500))
 

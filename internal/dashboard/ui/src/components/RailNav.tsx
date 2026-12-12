@@ -1,3 +1,4 @@
+import { GitCompare } from "lucide-preact";
 import { h } from "preact";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/useTheme";
@@ -5,6 +6,7 @@ import { useTheme } from "@/hooks/useTheme";
 // View enumerates every top-level destination the rail can switch between.
 // Keep this in lockstep with the list of items below; App.tsx narrows on it.
 export type View =
+  | "review"
   | "inbox"
   | "errors"
   | "slow"
@@ -25,6 +27,7 @@ interface Item {
 }
 
 const items: Item[] = [
+  { id: "review", label: "Behavior review", icon: <GitCompare size={17}/> },
   {
     id: "inbox",
     label: "Inbox",

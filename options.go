@@ -8,8 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/review"
+
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // DashboardAuth authorizes a request to the dashboard. Return true to allow,
@@ -23,7 +26,10 @@ type DashboardAuth func(r *http.Request) bool
 type ErrorHandler func(error)
 
 type Config struct {
-	MaxRequests int
+	active       *middleware.Active
+	sampleStacks bool
+	suite        *review.Suite
+	MaxRequests  int
 
 	DashboardPath string
 
@@ -169,7 +175,7 @@ func WithIgnorePaths(patterns ...string) Option {
 
 // WithStore sets the storage backend for captured requests. Construct one
 // from a storage module, e.g. postgres.New(...) from
-// github.com/doganarif/govisual/store/postgres. Without this option an
+// github.com/doganarif/govisual/store/postgres/v2. Without this option an
 // in-memory store bounded by WithMaxRequests is used.
 func WithStore(s store.Store) Option {
 	return func(c *Config) {
@@ -358,3 +364,14 @@ func defaultConfig() *Config {
 		ExposeSystemInfo:  false,
 	}
 }
+
+// LiveTracker supplies the transient registry to the capture middleware.
+func (c *Config) LiveTracker() *middleware.Active { return c.active }
+
+// WithStackSampling enables opt-in, request-labelled goroutine samples on
+// loopback dashboards. One sample per second is allowed across all requests.
+func WithStackSampling(enabled bool) Option { return func(c *Config) { c.sampleStacks = enabled } }
+
+// WithReview registers local test cases. The handler factory must use isolated
+// dependencies. A review executes real application code. Disabled for remote dashboards.
+func WithReview(s *review.Suite) Option { return func(c *Config) { c.suite = s } }

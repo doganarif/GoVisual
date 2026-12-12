@@ -1,5 +1,19 @@
 # API Reference
 
+## Runtime review
+
+`WithReview(suite *review.Suite) Option` registers a [local suite](behavior-review.md). `WithStackSampling(enabled bool) Option` enables on-demand sampling. Both require a loopback-only dashboard.
+
+All endpoints below are relative to the configured dashboard path. POST requests require JSON.
+
+| Endpoint | Result |
+| --- | --- |
+| GET `api/live` | Active request metadata |
+| GET `api/live?id=ID` | A snapshot with available captured bodies, headers, logs and profiling data |
+| POST `api/stack?id=ID` | Send `{}` for a goroutine sample, limited to once per second per dashboard |
+| GET `api/review` | Latest full review, without executing application code |
+| POST `api/review` | Run registered cases. Send `{}` or filter with `case`, `variant` and optional `fault` |
+
 ## Core
 
 ### `Wrap`
@@ -13,7 +27,7 @@ Wraps an HTTP handler with GoVisual middleware. Captures requests, serves the da
 **Example:**
 
 ```go
-import "github.com/doganarif/govisual/v2"
+import "github.com/doganarif/govisual/v3"
 
 handler := govisual.Wrap(mux, govisual.WithRequestBodyLogging(true))
 ```
@@ -146,8 +160,8 @@ Sets the storage backend for captured requests. Construct one from a storage mod
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/postgres"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/postgres/v2"
 )
 
 pg, err := postgres.New(connStr, "govisual_requests", 500)
@@ -400,7 +414,7 @@ Instruments a `database/sql` driver so queries executed with a request's context
 ```go
 import (
     "database/sql"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
     "github.com/lib/pq"
 )
 
@@ -413,7 +427,7 @@ db, err := sql.Open("postgres+viz", dsn)
 ### `WrapTransport`
 
 ```go
-func WrapTransport(rt http.RoundTripper) http.RoundTripper
+func WrapTransport(rt http.RoundTripper, opts ...TransportOption) http.RoundTripper
 ```
 
 Instruments an `http.RoundTripper` so outbound HTTP calls made while handling a request appear on that request's profile. A nil `rt` wraps `http.DefaultTransport`. Requires `WithProfiling(true)` and outbound requests must carry the incoming request's context.
@@ -426,6 +440,42 @@ client := &http.Client{
 }
 resp, err := client.Do(req.WithContext(r.Context()))
 ```
+
+Transport options (independent of the inbound `Wrap` options):
+
+- `WithTransportBodyLogging(true)` captures both outbound request and response bodies. Off by default; payloads may contain sensitive application data.
+- `WithTransportMaxBodyBytes(n)` caps each captured body at `n` bytes. The default is 1 MiB; zero or negative values restore that default. The actual HTTP body is always passed through in full.
+
+```go
+client := &http.Client{Transport: govisual.WrapTransport(nil,
+    govisual.WithTransportBodyLogging(true),
+    govisual.WithTransportMaxBodyBytes(64 << 10),
+)}
+```
+
+Request and response headers are captured automatically for profiled calls,
+with the same credential redaction as inbound captures (`Authorization`,
+`Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `X-Auth-Token`, and
+`X-Csrf-Token`). Capture makes defensive copies and does not modify the headers
+sent to the server or returned to the caller. Request headers reflect
+`req.Header` at the `WrapTransport` boundary, so headers added by the underlying
+transport are not included.
+
+Expand an HTTP call in the dashboard's Trace tab and switch between request
+headers, response headers, request body, and response body. Only one panel is
+shown at a time, with long content scrolling inside the panel. Body captures
+are populated when the request/response stream reaches EOF or is closed;
+read or close the response before returning from the inbound handler. No
+body is eagerly read, so streaming responses still return headers promptly.
+Only consumed bytes are captured. Protocol upgrade response bodies are left
+untouched to preserve their bidirectional stream.
+
+The `http_calls` JSON entries include optional `request_headers` and
+`response_headers` objects mapping names to arrays of values. Empty header
+maps are omitted. They also gain optional `request_body`, `response_body`,
+`request_body_truncated`, and `response_body_truncated` fields. An empty
+captured body is `""`; disabled capture omits the body fields. Truncation
+flags describe the recorded copy and do not alter the payload.
 
 ---
 
@@ -443,7 +493,7 @@ Wraps a `slog.Handler` so log records emitted with a request's context are also 
 import (
     "log/slog"
     "os"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
 )
 
 logger := slog.New(govisual.SlogHandler(slog.NewJSONHandler(os.Stdout, nil)))
@@ -472,7 +522,7 @@ govisual.Event(r.Context(), "cache miss", "key", key, "tier", "redis")
 
 ## store Package
 
-Import path: `github.com/doganarif/govisual/v2/store`
+Import path: `github.com/doganarif/govisual/v3/store`
 
 ### `Store` Interface
 
@@ -545,7 +595,7 @@ Each backend is a separate Go module. Install with `go get` and pass the result 
 ### `postgres.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/postgres
+// module: github.com/doganarif/govisual/store/postgres/v2
 func New(connStr, tableName string, capacity int) (*Store, error)
 ```
 
@@ -560,7 +610,7 @@ pg, err := postgres.New("postgres://user:pass@localhost:5432/db?sslmode=disable"
 ### `redis.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/redis
+// module: github.com/doganarif/govisual/store/redis/v2
 func New(connStr string, capacity int, ttlSeconds int) (*Store, error)
 ```
 
@@ -577,7 +627,7 @@ rdb, err := redis.New("redis://localhost:6379/0", 500, 86400)
 ### `sqlite.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/sqlite
+// module: github.com/doganarif/govisual/store/sqlite/v2
 func New(dbPath, tableName string, capacity int) (*Store, error)
 ```
 
@@ -610,7 +660,7 @@ sq, err := sqlite.NewWithDB(db, "govisual_requests", 500)
 ### `mongodb.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/mongodb
+// module: github.com/doganarif/govisual/store/mongodb/v2
 func New(uri, databaseName, collectionName string, capacity int) (*Store, error)
 ```
 
@@ -642,7 +692,7 @@ Initializes an exporter from `cfg` and returns the handler instrumented with tra
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
     "github.com/doganarif/govisual/telemetry"
 )
 

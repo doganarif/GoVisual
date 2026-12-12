@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/doganarif/govisual/v2/internal/middleware"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // SlogHandler wraps a slog.Handler so records logged with a request's

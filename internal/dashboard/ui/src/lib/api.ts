@@ -1,4 +1,6 @@
 export interface RequestLog {
+  Live?: boolean;
+  CanSample?: boolean;
   ID: string;
   Timestamp: string;
   Method: string;
@@ -57,6 +59,12 @@ export interface HTTPCall {
   duration: number;
   status: number;
   size: number;
+  request_headers?: Record<string, string[]>;
+  response_headers?: Record<string, string[]>;
+  request_body?: string;
+  response_body?: string;
+  request_body_truncated?: boolean;
+  response_body_truncated?: boolean;
 }
 
 export interface Bottleneck {
@@ -157,6 +165,18 @@ class API {
   // Resolve the API base from wherever the dashboard is mounted so a
   // custom WithDashboardPath keeps working (#31).
   private baseURL = window.location.pathname.replace(/\/$/, "") + "/api";
+
+  review<T>(query?: {fault:string}, signal?:AbortSignal):Promise<T>{
+    return request<T>(this.baseURL+"/review",query ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(query),signal}:{signal});
+  }
+
+  active(id:string,signal:AbortSignal){
+    return request<RequestLog[]>(this.baseURL+"/live?id="+encodeURIComponent(id),{signal});
+  }
+
+  stacks(id:string){
+    return request<{function:string;file:string;line:number}[][]>(this.baseURL+"/stack?id="+encodeURIComponent(id),{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  }
 
   getRequests(signal?: AbortSignal): Promise<RequestLog[]> {
     return request<RequestLog[]>(`${this.baseURL}/requests`, { signal });

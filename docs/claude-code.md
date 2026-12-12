@@ -1,4 +1,4 @@
-# Using GoVisual with Claude Code
+# Using GoVisual with coding agents
 
 GoVisual's MCP module gives a coding agent eyes into your running app: every captured request — headers, bodies, logs, SQL queries, panic stacks — becomes something the agent can query, replay, and diff.
 
@@ -12,9 +12,9 @@ package main
 import (
 	"net/http"
 
-	gvmcp "github.com/doganarif/govisual/mcp"
-	"github.com/doganarif/govisual/v2"
-	"github.com/doganarif/govisual/v2/store"
+	gvmcp "github.com/doganarif/govisual/mcp/v2"
+	"github.com/doganarif/govisual/v3"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 func main() {
@@ -43,14 +43,20 @@ claude mcp add govisual --transport http http://localhost:8080/mcp
 
 Sharing the same `store.WithNotify(...)` instance between `Wrap` and the MCP handler is what makes `await_request` push-fast; mounting `/mcp` outside `Wrap` keeps agent traffic out of your captures.
 
+## Behavior verification
+
+Pass the same `*review.Suite` to `govisual.WithReview(suite)` and `gvmcp.WithReview(suite)` to enable `verify_behavior` on a local MCP endpoint. An empty argument object runs the registered combinations. A request such as `{"case":"in-stock","variant":"current"}` returns the check result and ordered calls. Check `passed` before claiming a fix. Fault injection is exploratory.
+
+For command-line agents, install the CLI and run `govisual skill` to print the [project skill](../cmd/govisual/SKILL.md). The [review guide](behavior-review.md) includes a complete runnable handler example.
+
 ## The debugging loop
 
 A typical session once the tools are connected:
 
 1. **`get_last_error`** — the most recent 4xx/5xx/panic with full context. The usual starting point.
 2. **`get_debug_context`** with the request id — request line, headers, bodies, application logs, SQL queries, outbound calls, and panic stack as one readable report.
-3. Fix the code, restart the app.
-4. **`diff_replay`** with the same id — replays the captured request against the running app and reports `status changed: 500 -> 200` (or that nothing changed).
+3. Save a local fixture or use persistent storage before applying the fix and restarting the app. In-memory request IDs do not survive a restart.
+4. For authorized live replay with a persisted capture, **`diff_replay`** with the same id — replays the captured request against the running app and reports `status changed: 500 -> 200` (or that nothing changed).
 5. **`save_as_test`** — turn the request that used to fail into a regression test.
 
 For "why is this slow" instead of "why is this broken", start with **`get_stats`** (per-route p50/p95 and error counts), then `get_request` on a slow one — with `WithProfiling(true)` the SQL queries and outbound calls come with durations.

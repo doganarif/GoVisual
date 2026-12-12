@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // DefaultMaxBodyBytes is the default cap for captured request/response body size.
@@ -348,6 +348,8 @@ func WrapWithLimitsAndErrorHandler(handler http.Handler, st store.Store, logRequ
 
 		// Collect slog output emitted with this request's context.
 		ctx, collector := WithLogCollector(r.Context())
+		active := begin(pathMatcher, reqLog, collector)
+		defer active.end(reqLog.ID)
 		r = r.WithContext(ctx)
 
 		var requestBodyErr error
@@ -425,7 +427,7 @@ func WrapWithLimitsAndErrorHandler(handler http.Handler, st store.Store, logRequ
 			}
 		}()
 
-		handler.ServeHTTP(wrapResponseWriter(resWriter), r)
+		active.serve(handler, resWriter, r, reqLog)
 		finish(false)
 	})
 }

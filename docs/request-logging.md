@@ -1,6 +1,6 @@
 # Request Logging
 
-GoVisual v2 captures request metadata around the `http.Handler` you pass to `govisual.Wrap`. Metadata capture is on by default; request and response bodies are opt-in.
+GoVisual v3 captures request metadata around the `http.Handler` you pass to `govisual.Wrap`. Metadata capture is on by default; request and response bodies are opt-in.
 
 ## Captured metadata
 

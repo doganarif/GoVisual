@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // cleanupEveryN runs the capacity trim once every N successful inserts,

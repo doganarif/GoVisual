@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 	"github.com/go-redis/redis/v8"
 )
 

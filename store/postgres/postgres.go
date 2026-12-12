@@ -7,7 +7,7 @@ import (
 	"log"
 	"sync/atomic"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 	_ "github.com/lib/pq"
 )
 

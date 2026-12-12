@@ -33,7 +33,7 @@ import (
     "net/http"
 
     "github.com/doganarif/govisual/telemetry"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
 )
 
 func main() {

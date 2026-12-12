@@ -1,6 +1,6 @@
 # GoVisual Dashboard UI
 
-The embedded GoVisual v2 dashboard is built with Preact, TypeScript, Tailwind CSS, Radix UI primitives, and esbuild.
+The embedded GoVisual v3 dashboard is built with Preact, TypeScript, Tailwind CSS, Radix UI primitives, and esbuild.
 
 ## Development
 

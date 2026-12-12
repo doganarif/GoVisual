@@ -157,6 +157,9 @@ export function RequestComparison({
                       "Duration",
                       compareRequests.map((r) => formatDuration(r.Duration))
                     )}
+                    {renderComparisonRow("SQL queries",compareRequests.map(r=>r.PerformanceMetrics?.sql_queries?.length ?? "Not profiled"))}
+                    {renderComparisonRow("Outbound HTTP",compareRequests.map(r=>r.PerformanceMetrics?.http_calls?.length ?? "Not profiled"))}
+                    {renderComparisonRow("Dependency status sequence",compareRequests.map(r=>r.PerformanceMetrics?.http_calls?.map(c=>c.status||"error").join(" → ") || "—"))}
                     {renderComparisonRow(
                       "Timestamp",
                       compareRequests.map((r) => formatDate(r.Timestamp))

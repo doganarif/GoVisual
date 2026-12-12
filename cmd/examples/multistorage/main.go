@@ -8,11 +8,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/doganarif/govisual/store/mongodb"
-	"github.com/doganarif/govisual/store/postgres"
-	redisstore "github.com/doganarif/govisual/store/redis"
-	sqlitestore "github.com/doganarif/govisual/store/sqlite"
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/store/mongodb/v2"
+	"github.com/doganarif/govisual/store/postgres/v2"
+	redisstore "github.com/doganarif/govisual/store/redis/v2"
+	sqlitestore "github.com/doganarif/govisual/store/sqlite/v2"
+	"github.com/doganarif/govisual/v3"
 	_ "github.com/mattn/go-sqlite3" // Import your preferred SQLite driver
 )
 

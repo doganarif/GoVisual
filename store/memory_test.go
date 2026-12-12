@@ -3,8 +3,8 @@ package store_test
 import (
 	"testing"
 
-	"github.com/doganarif/govisual/v2/store"
-	"github.com/doganarif/govisual/v2/store/storetest"
+	"github.com/doganarif/govisual/v3/store"
+	"github.com/doganarif/govisual/v3/store/storetest"
 )
 
 func TestMemoryStore(t *testing.T) {

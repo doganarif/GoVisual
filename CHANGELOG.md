@@ -2,6 +2,21 @@
 
 All notable changes to GoVisual are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.0] - 2026-12-12
+
+### Added
+
+- Behavior review with isolated HTTP fixtures, explicit write expectations, reply overrides, a timeline and JSON export.
+- A CLI for a local checkout demo, request summaries, fixture capture, test generation, verification, saved report comparison and CI summaries.
+- Opt-in MCP `verify_behavior`, an agent brief, and a portable project skill.
+- Active request inspection, SSE previews and optional labelled goroutine samples. Addresses [#71](https://github.com/doganarif/GoVisual/issues/71).
+- Outbound header inspection and opt-in bounded body capture from [@fondoger](https://github.com/fondoger) in [#70](https://github.com/doganarif/GoVisual/pull/70), addressing [#69](https://github.com/doganarif/GoVisual/issues/69).
+
+### Changed
+
+- Core imports now use `/v3`. MCP and the four store add-ons use `/v2`. See the [migration guide](docs/migration-v3.md).
+- `WrapTransport` accepts variadic capture options. Standard credential headers are scrubbed. The MCP request detail view omits outbound headers and bodies.
+
 ## [v2.0.1] - 2026-09-03
 
 This patch release hardens the capture-to-replay workflow and fixes several cases where observability could change application behavior or present misleading data.

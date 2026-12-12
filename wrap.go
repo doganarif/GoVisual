@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/doganarif/govisual/v2/internal/dashboard"
-	"github.com/doganarif/govisual/v2/internal/middleware"
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/dashboard"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // Wrap wraps an http.Handler with the govisual request visualization middleware
@@ -48,6 +48,10 @@ func Wrap(handler http.Handler, opts ...Option) http.Handler {
 		log.Printf("govisual: performance profiling enabled (threshold=%v)", config.ProfileThreshold)
 	}
 
+	config.active = middleware.NewActive(config.MaxRequests, config.sampleStacks && config.LocalhostOnly)
+	if !config.LocalhostOnly {
+		config.suite = nil
+	}
 	var wrapped http.Handler
 	if profiler != nil {
 		wrapped = middleware.WrapWithProfilingLimitsAndErrorHandler(
@@ -81,6 +85,8 @@ func Wrap(handler http.Handler, opts ...Option) http.Handler {
 
 	dashHandler := dashboard.NewHandler(requestStore, profiler, dashboard.HandlerOptions{
 		EnableReplay:         config.EnableReplay,
+		Active:               config.active,
+		Review:               config.suite,
 		ReplayBaseURL:        config.ReplayBaseURL,
 		AllowLocalhostReplay: config.LocalhostOnly,
 		ExposeSystemInfo:     config.ExposeSystemInfo,

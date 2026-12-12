@@ -20,11 +20,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/review"
+
+	"github.com/doganarif/govisual/v3/store"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type config struct {
+	suite       *review.Suite
 	baseURL     string
 	allowRemote bool
 	token       string
@@ -100,7 +103,8 @@ func Handler(st store.Store, opts ...Option) http.Handler {
 }
 
 func newServer(st store.Store, cfg *config) *sdk.Server {
-	srv := sdk.NewServer(&sdk.Implementation{Name: "govisual", Version: "2.0.1"}, nil)
+	srv := sdk.NewServer(&sdk.Implementation{Name: "govisual", Version: "3.0.0"}, nil)
+	registerReview(srv, cfg)
 	registerReadTools(srv, st, cfg)
 	registerReplayTools(srv, st, cfg)
 	registerActionTools(srv, st, cfg)
