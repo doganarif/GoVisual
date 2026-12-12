@@ -170,7 +170,7 @@ export function RequestList({
                             statusPillClass(r.StatusCode)
                           )}
                         >
-                          {r.StatusCode}
+                          {r.Live?"In progress":r.StatusCode}
                         </span>
                       </span>
                       <span class="text-[11px] text-zinc-500 font-mono">

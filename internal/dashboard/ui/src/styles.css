@@ -1,3 +1,4 @@
+@import "./review.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -216,3 +217,5 @@ html.dark .text-orange-600 { color: #fdba74 !important; }
 html.dark .text-red-700 { color: #fca5a5 !important; }
 html.dark .text-red-600 { color: #fca5a5 !important; }
 html.dark .text-red-800 { color: #fca5a5 !important; }
+
+html.dark .text-zinc-950 { color: #f4f4f5 !important; }

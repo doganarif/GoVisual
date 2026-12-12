@@ -19,7 +19,13 @@ func (h *Handler) handleRuntime(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(405)
 			return
 		}
-		json.NewEncoder(w).Encode(h.opts.Active.List(id))
+		list := h.opts.Active.List(id)
+		if len(list) == 1 && id != "" && h.profiler != nil {
+			if metrics, ok := h.profiler.GetMetrics(id); ok {
+				list[0].PerformanceMetrics = metrics.Model()
+			}
+		}
+		json.NewEncoder(w).Encode(list)
 		return
 	}
 	if r.URL.Path == "/api/review" && r.Method == "GET" {

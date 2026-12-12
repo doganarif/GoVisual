@@ -1,3 +1,4 @@
+import { Stack, Brief, Stream } from "./Live";
 import { h, Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -37,7 +38,7 @@ export function DetailPane({
   // cancels any in-flight metric load so a slow response from a previous
   // selection can't overwrite the current pane.
   useEffect(() => {
-    if (!request?.ID) {
+    if (!request?.ID || request.Live) {
       setMetrics(null);
       setFlame(null);
       setTab("overview");
@@ -69,7 +70,7 @@ export function DetailPane({
         if (!controller.signal.aborted) setLoadingMetrics(false);
       });
     return () => controller.abort();
-  }, [request?.ID]);
+  }, [request?.ID,request?.Live]);
 
   // Lazy-load the flame graph the first time the Performance tab is shown.
   useEffect(() => {
@@ -115,7 +116,7 @@ export function DetailPane({
   return (
     <main class="flex-1 flex flex-col bg-white overflow-hidden">
       {/* Header */}
-      <div class="px-6 py-4 border-b border-zinc-200 flex items-start justify-between gap-4">
+      <div class="px-6 py-4 border-b border-zinc-200 flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
           <div class="flex items-center gap-2 mb-1 flex-wrap">
             <span class="text-xs font-semibold text-blue-700 px-1.5 py-0.5 rounded bg-blue-50">
@@ -123,7 +124,7 @@ export function DetailPane({
             </span>
             <h2 class="text-base font-mono truncate">{request.Path}</h2>
             <span class={cn("text-xs font-mono px-1.5 py-0.5 rounded", statusPill(request.StatusCode))}>
-              {request.StatusCode}
+              {request.Live?"In progress":request.StatusCode}
             </span>
           </div>
           <div class="text-xs text-zinc-500 flex items-center gap-3 flex-wrap">
@@ -137,6 +138,7 @@ export function DetailPane({
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
+          <Brief key={request.ID} request={request}/>
           {onReplay && (
             <button
               onClick={() => onReplay(request)}
@@ -333,9 +335,11 @@ function shellQuote(s: string): string {
 function Overview({ request }: { request: RequestLog }) {
   return (
     <Fragment>
+      {request.Live&&request.CanSample&&<Stack key={request.ID} id={request.ID}/>}
+      <Stream request={request}/>
       <section class="grid grid-cols-4 gap-3">
         <Stat label="Duration" value={formatDuration(request.Duration)} />
-        <Stat label="Status" value={String(request.StatusCode)} />
+        <Stat label="Status" value={request.StatusCode?String(request.StatusCode):"Waiting"} />
         <Stat
           label="Response size"
           value={formatBytes(request.ResponseBody?.length || 0)}

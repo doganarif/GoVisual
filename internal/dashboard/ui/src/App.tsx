@@ -1,3 +1,4 @@
+import { Review } from "./components/Review";
 import { h, Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, RequestLog } from "./lib/api";
@@ -36,7 +37,9 @@ function dedupeRequests(requests: RequestLog[]): RequestLog[] {
 
 export function App() {
   const [requests, setRequests] = useState<RequestLog[]>([]);
-  const [view, setView] = useState<View>("inbox");
+  const [view, setView] = useState<View>(
+    location.hash === "#review" ? "review" : "inbox",
+  );
   const [selected, setSelected] = useState<RequestLog | null>(null);
 
   // Search + status filter live at the App level so they persist across view
@@ -49,6 +52,41 @@ export function App() {
   const [showComparison, setShowComparison] = useState(false);
   const [replayRequest, setReplayRequest] = useState<RequestLog | null>(null);
   const [live, setLive] = useState(false);
+
+  const [active, setActive] = useState<RequestLog[]>([]);
+  const [detail, setDetail] = useState<RequestLog | null>(null);
+  const activeId = selected?.Live ? selected.ID : "";
+  useEffect(() => {
+    if (!["inbox", "errors", "slow"].includes(view)) return;
+    const c = new AbortController();
+    let timer: number;
+    async function refresh() {
+      try {
+        if (!document.hidden) {
+          const [all, current] = await Promise.all([
+            api.active("", c.signal),
+            activeId ? api.active(activeId, c.signal) : Promise.resolve([]),
+          ]);
+          if (!c.signal.aborted) {
+            setActive(all);
+            setDetail(current[0] || null);
+          }
+        }
+      } catch {
+        if (!c.signal.aborted) {
+          setActive([]);
+          setDetail(null);
+        }
+      }
+      if (!c.signal.aborted)
+        timer = window.setTimeout(refresh, activeId ? 500 : 1000);
+    }
+    refresh();
+    return () => {
+      c.abort();
+      clearTimeout(timer);
+    };
+  }, [activeId, view]);
 
   // Initial fetch + live subscription.
   useEffect(() => {
@@ -75,7 +113,7 @@ export function App() {
         }
         setRequests((prev) => dedupeRequests([...event.data, ...prev]));
       },
-      () => setLive(false)
+      () => setLive(false),
     );
 
     return () => {
@@ -87,7 +125,8 @@ export function App() {
   // Derive the request list for the current view + filters. Memoized so the
   // expensive filter pass doesn't run on every render.
   const filtered = useMemo(() => {
-    let out = requests;
+    const finished = new Set(requests.map((r) => r.ID));
+    let out = [...active.filter((r) => !finished.has(r.ID)), ...requests];
     if (view === "errors") {
       out = out.filter(isErrorRequest);
     } else if (view === "slow") {
@@ -104,11 +143,11 @@ export function App() {
       out = out.filter((r) => r.Path.toLowerCase().includes(q));
     }
     return out;
-  }, [requests, view, statusFilter, search]);
+  }, [active, requests, view, statusFilter, search]);
 
   const errorCount = useMemo(
     () => requests.filter(isErrorRequest).length,
-    [requests]
+    [requests],
   );
 
   // Keep the selected request in sync with the visible list. If the user
@@ -117,10 +156,27 @@ export function App() {
   // that doesn't appear anywhere.
   useEffect(() => {
     if (!selected) return;
-    if (!filtered.some((r) => r.ID === selected.ID)) {
+    const current = filtered.find((r) => r.ID === selected.ID);
+    if (selected.Live && current && !current.Live) {
+      setSelected(current);
+      return;
+    }
+    if (
+      !current &&
+      (!selected.Live || search || statusFilter.size || view !== "inbox")
+    ) {
       setSelected(null);
     }
   }, [filtered, selected?.ID]);
+
+  // Keep selection by ID while the completed SSE snapshot catches up.
+  const current = selected?.Live
+    ? requests.find((r) => r.ID === selected.ID) ||
+      (detail?.ID === selected.ID
+        ? detail
+        : active.find((r) => r.ID === selected.ID)) ||
+      null
+    : selected;
 
   const handleClearAll = async () => {
     try {
@@ -135,7 +191,9 @@ export function App() {
 
   const handleCompareToggle = (req: RequestLog) => {
     setCompareIds((prev) =>
-      prev.includes(req.ID) ? prev.filter((id) => id !== req.ID) : [...prev, req.ID]
+      prev.includes(req.ID)
+        ? prev.filter((id) => id !== req.ID)
+        : [...prev, req.ID],
     );
   };
 
@@ -152,12 +210,22 @@ export function App() {
 
   // The Inbox/Errors/Slow views share the three-pane layout. Analytics and
   // Environment use the full content area (rail + page) instead.
-  const isListView =
-    view === "inbox" || view === "errors" || view === "slow";
+  const isListView = view === "inbox" || view === "errors" || view === "slow";
 
   return (
     <div class="h-screen bg-zinc-50 text-zinc-950 flex overflow-hidden">
-      <RailNav active={view} onChange={setView} errorCount={errorCount} />
+      <RailNav
+        active={view}
+        onChange={(v) => {
+          setView(v);
+          history.replaceState(
+            null,
+            "",
+            v === "review" ? "#review" : location.pathname + location.search,
+          );
+        }}
+        errorCount={errorCount}
+      />
 
       {isListView ? (
         <Fragment>
@@ -174,12 +242,14 @@ export function App() {
             live={live}
           />
           <DetailPane
-            request={selected}
-            onReplay={(r) => setReplayRequest(r)}
-            onCompareAdd={handleCompareToggle}
+            request={current}
+            onReplay={current?.Live ? undefined : setReplayRequest}
+            onCompareAdd={current?.Live ? undefined : handleCompareToggle}
             comparePending={selected ? compareIds.includes(selected.ID) : false}
           />
         </Fragment>
+      ) : view === "review" ? (
+        <Review />
       ) : view === "analytics" ? (
         <Analytics
           requests={requests}
@@ -193,7 +263,7 @@ export function App() {
       )}
 
       {/* Floating bar for batch compare. Only appears when 2+ items are checked. */}
-      {compareIds.length >= 2 && (
+      {isListView && compareIds.length >= 2 && (
         <div class="fixed left-1/2 -translate-x-1/2 bottom-6 bg-zinc-900 text-white rounded-full shadow-xl px-5 py-2.5 flex items-center gap-4 text-sm z-40">
           <span class="font-medium">{compareIds.length} selected</span>
           <div class="w-px h-4 bg-white/20" />
@@ -251,6 +321,8 @@ function statusKey(s: number): "2xx" | "3xx" | "4xx" | "5xx" | null {
 
 function titleFor(v: View): string {
   switch (v) {
+    case "review":
+      return "Behavior review";
     case "inbox":
       return "Inbox";
     case "errors":

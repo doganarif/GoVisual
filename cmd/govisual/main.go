@@ -25,6 +25,7 @@ import (
 const usage = `govisual 3
   demo      [-addr 127.0.0.1:8787]                Start the offline checkout lab
   verify    (-demo | -url URL) [-variant NAME] [-case NAME] [-markdown]
+  diff      before.json after.json               Compare single-variant snapshots
   inspect   -url URL [-id ID | -live | -errors]  Read request summaries as JSON
   capture   -url URL -id ID [-bodies]            Export an unverified case template
   skill                                           Print the project skill
@@ -40,6 +41,16 @@ func run(args []string, out, diagnostics io.Writer) int {
 		return 0
 	}
 	cmd := args[0]
+	if cmd == "diff" {
+		ok, err := diff(args[1:], out)
+		if err != nil {
+			return fail(err)
+		}
+		if !ok {
+			return 1
+		}
+		return 0
+	}
 	if cmd == "skill" {
 		fmt.Fprint(out, skill)
 		return 0
@@ -84,7 +95,7 @@ func run(args []string, out, diagnostics io.Writer) int {
 	if cmd == "demo" {
 		return fail(serve(addr, out))
 	}
-	if (target == "") == !offline {
+	if (target != "") == offline {
 		return fail("choose exactly one of -url or -demo")
 	}
 	var report review.Report
@@ -201,9 +212,10 @@ func fetch(target, path string, payload, dest any) error {
 		return errors.New("use a loopback http dashboard, e.g. http://127.0.0.1:8787/__viz")
 	}
 	if u.Hostname() == "localhost" {
+		port := u.Port()
 		u.Host = "127.0.0.1"
-		if port, _ := url.Parse(target); port.Port() != "" {
-			u.Host += ":" + port.Port()
+		if port != "" {
+			u.Host += ":" + port
 		}
 	}
 	u = u.JoinPath("api", path)
@@ -271,7 +283,7 @@ func serve(addr string, out io.Writer) error {
 	if _, err := suite.Run(context.Background(), review.Query{}); err != nil {
 		return err
 	}
-	server := http.Server{Handler: gv.Wrap(mux, gv.WithReview(suite), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true)), ReadHeaderTimeout: 5 * time.Second}
+	server := http.Server{Handler: gv.Wrap(mux, gv.WithReview(suite), gv.WithProfiling(true), gv.WithProfileType(gv.ProfileGoroutine), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true)), ReadHeaderTimeout: 5 * time.Second}
 	fmt.Fprintf(out, "Open http://%s/__viz/#review\n", ln.Addr())
 	return server.Serve(ln)
 }
