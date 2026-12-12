@@ -15,7 +15,8 @@ import (
 //
 // Queries are attributed through the context, so they must run through the
 // *Context variants (QueryContext, ExecContext) with the incoming request's
-// context, and profiling must be enabled via WithProfiling(true).
+// context. WithTracing(true) collects duration and row count only.
+// Use WithProfiling(true) to collect the query text.
 func WrapDriver(d driver.Driver) driver.Driver {
 	return profiling.WrapDriver(d)
 }

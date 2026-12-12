@@ -2,15 +2,28 @@ package middleware
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"runtime"
 	"sync"
 	"time"
 )
 
+// NextTiming splits a single, synchronous delegation. Multiple or unfinished
+// calls have a count only, because their intervals can overlap.
+type NextTiming struct {
+	Before time.Duration `json:"before_ns"`
+	Inside time.Duration `json:"inside_ns"`
+	After  time.Duration `json:"after_ns"`
+}
+
 // TraceEntry represents a single trace entry in the middleware stack
 type TraceEntry struct {
+	StartNS    time.Duration `json:"start_ns"`
+	File       string        `json:"file,omitempty"`
+	Line       int           `json:"line,omitempty"`
+	NextCalls  *int          `json:"next_calls,omitempty"`
+	NextTiming *NextTiming   `json:"next_timing,omitempty"`
+	Skipped    int           `json:"skipped,omitempty"`
+
 	Name      string        `json:"name"`
 	Type      string        `json:"type"` // "middleware", "handler", "sql", "http", "custom"
 	StartTime time.Time     `json:"start_time"`
@@ -22,228 +35,227 @@ type TraceEntry struct {
 	Children  []TraceEntry  `json:"children,omitempty"`
 }
 
-// RequestTracer tracks execution through middleware stack
+// Each derived request context owns a cursor into the same bounded tree.
+// Sibling goroutines start from their parent's node, never a global stack.
 type RequestTracer struct {
-	mu          sync.Mutex
-	RequestID   string       `json:"request_id"`
-	StartTime   time.Time    `json:"start_time"`
-	EndTime     time.Time    `json:"end_time"`
-	Traces      []TraceEntry `json:"traces"`
-	currentPath []int        // Stack of indices for nested traces
+	state *traceState
+	path  []*traceNode
+	base  int
+	depth int
 }
 
-// NewRequestTracer creates a new request tracer
-func NewRequestTracer(requestID string) *RequestTracer {
-	return &RequestTracer{
-		RequestID:   requestID,
-		StartTime:   time.Now(),
-		Traces:      make([]TraceEntry, 0),
-		currentPath: make([]int, 0),
-	}
+type traceState struct {
+	mu      sync.Mutex
+	roots   []*traceNode
+	origin  time.Time
+	end     time.Time
+	count   int
+	skipped int
 }
 
-// StartTrace starts a new trace entry
-func (rt *RequestTracer) StartTrace(name, traceType string, details interface{}) {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
+type traceNode struct {
+	entry              TraceEntry
+	children           []*traceNode
+	nextStart, nextEnd time.Time
+}
 
-	entry := TraceEntry{
-		Name:      name,
-		Type:      traceType,
-		StartTime: time.Now(),
-		Status:    "running",
-		Details:   details,
-		Children:  make([]TraceEntry, 0),
+const maxTraceEntries = 1024
+const maxTraceDepth = 64
+
+func NewRequestTracer(_ string) *RequestTracer {
+	return &RequestTracer{state: &traceState{origin: time.Now()}}
+}
+
+func (rt *RequestTracer) parent() *traceNode {
+	if len(rt.path) == 0 {
+		return nil
 	}
+	return rt.path[len(rt.path)-1]
+}
 
-	if len(rt.currentPath) == 0 {
-		// Root level trace
-		rt.Traces = append(rt.Traces, entry)
-		rt.currentPath = append(rt.currentPath, len(rt.Traces)-1)
+// addLocked attaches a node while holding state.mu.
+func (rt *RequestTracer) addLocked(entry TraceEntry) *traceNode {
+	s := rt.state
+	if !s.end.IsZero() {
+		return nil
+	}
+	if s.count >= maxTraceEntries || rt.depth+len(rt.path) >= maxTraceDepth || (len(rt.path) > 0 && rt.parent() == nil) {
+		s.skipped++
+		return nil
+	}
+	entry.StartNS = entry.StartTime.Sub(s.origin)
+	n := &traceNode{entry: entry}
+	if p := rt.parent(); p != nil {
+		p.children = append(p.children, n)
 	} else {
-		// Nested trace: the entry currentPath points at becomes the parent.
-		parent := rt.getCurrentTrace()
-		if parent != nil {
-			parent.Children = append(parent.Children, entry)
-			rt.currentPath = append(rt.currentPath, len(parent.Children)-1)
-		}
+		s.roots = append(s.roots, n)
 	}
+	s.count++
+	return n
 }
 
-// EndTrace ends the current trace entry
-func (rt *RequestTracer) EndTrace(err error) {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
+// StartTrace and EndTrace are for sequential scopes within an internal example.
+// Public instrumentation derives a distinct context for each scope instead.
+func (rt *RequestTracer) StartTrace(name, typ string, details any) {
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	n := rt.addLocked(TraceEntry{Name: name, Type: typ, StartTime: time.Now(), Status: "running", Details: details})
+	rt.path = append(rt.path, n)
+}
 
-	if len(rt.currentPath) == 0 {
+func (rt *RequestTracer) EndTrace(err error) {
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	if len(rt.path) <= rt.base {
 		return
 	}
-
-	trace := rt.getCurrentTrace()
-	if trace != nil {
-		trace.EndTime = time.Now()
-		trace.Duration = trace.EndTime.Sub(trace.StartTime)
-		if err != nil {
-			trace.Status = "error"
-			trace.Error = err.Error()
-		} else {
-			trace.Status = "completed"
-		}
-	}
-
-	// Pop from path
-	rt.currentPath = rt.currentPath[:len(rt.currentPath)-1]
+	finishNode(rt.parent(), err, time.Now())
+	rt.path = rt.path[:len(rt.path)-1]
 }
 
-// RecordSQL records a SQL query execution
+func finishNode(n *traceNode, err error, t time.Time) {
+	if n == nil || n.entry.Status != "running" {
+		return
+	}
+	e := &n.entry
+	e.EndTime = t
+	e.Duration = t.Sub(e.StartTime)
+	e.Status = "completed"
+	if err != nil {
+		e.Status = "error"
+		e.Error = err.Error()
+	}
+}
+
+// Branch gives each scope its own parent pointer, including parallel children.
+func (rt *RequestTracer) Branch(name, kind, file string, line int) *RequestTracer {
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	e := TraceEntry{Name: name, Type: kind, StartTime: time.Now(), Status: "running", File: file, Line: line}
+	if kind == "middleware" {
+		e.NextCalls = new(int)
+	}
+	node := rt.addLocked(e)
+	if node == nil {
+		return nil
+	}
+	return &RequestTracer{state: rt.state, path: []*traceNode{node}, base: 1, depth: rt.depth + len(rt.path)}
+}
+
+func (rt *RequestTracer) Finish(err error) {
+	if rt == nil {
+		return
+	}
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	if rt.state.end.IsZero() {
+		finishNode(rt.path[0], err, time.Now())
+	}
+}
+
+func (rt *RequestTracer) BeginNext() {
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	n := rt.path[0]
+	if rt.state.end.IsZero() && n.entry.NextCalls != nil {
+		(*n.entry.NextCalls)++
+		n.nextStart = time.Now()
+	}
+}
+
+func (rt *RequestTracer) EndNext() {
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	if rt.state.end.IsZero() {
+		rt.path[0].nextEnd = time.Now()
+	}
+}
+
+func (rt *RequestTracer) record(name, typ string, details any, duration time.Duration, err error) {
+	end := time.Now()
+	entry := TraceEntry{Name: name, Type: typ, StartTime: end.Add(-duration), EndTime: end, Duration: duration, Status: "completed", Details: details}
+	if err != nil {
+		entry.Status = "error"
+		entry.Error = err.Error()
+	}
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	rt.addLocked(entry)
+}
+
 func (rt *RequestTracer) RecordSQL(query string, duration time.Duration, rows int, err error) {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-
-	details := map[string]interface{}{
-		"query": query,
-		"rows":  rows,
-	}
-
-	entry := TraceEntry{
-		Name:      "SQL Query",
-		Type:      "sql",
-		StartTime: time.Now().Add(-duration),
-		EndTime:   time.Now(),
-		Duration:  duration,
-		Status:    "completed",
-		Details:   details,
-	}
-
-	if err != nil {
-		entry.Status = "error"
-		entry.Error = err.Error()
-	}
-
-	if len(rt.currentPath) > 0 {
-		parent := rt.getCurrentTrace()
-		if parent != nil {
-			parent.Children = append(parent.Children, entry)
-		}
-	} else {
-		rt.Traces = append(rt.Traces, entry)
-	}
+	rt.record("SQL Query", "sql", map[string]any{"query": query, "rows": rows}, duration, err)
 }
-
-// RecordHTTP records an HTTP call
 func (rt *RequestTracer) RecordHTTP(method, url string, duration time.Duration, status int, err error) {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-
-	details := map[string]interface{}{
-		"method": method,
-		"url":    url,
-		"status": status,
-	}
-
-	entry := TraceEntry{
-		Name:      fmt.Sprintf("HTTP %s", method),
-		Type:      "http",
-		StartTime: time.Now().Add(-duration),
-		EndTime:   time.Now(),
-		Duration:  duration,
-		Status:    "completed",
-		Details:   details,
-	}
-
-	if err != nil {
-		entry.Status = "error"
-		entry.Error = err.Error()
-	}
-
-	if len(rt.currentPath) > 0 {
-		parent := rt.getCurrentTrace()
-		if parent != nil {
-			parent.Children = append(parent.Children, entry)
-		}
-	} else {
-		rt.Traces = append(rt.Traces, entry)
-	}
+	rt.record("HTTP "+method, "http", map[string]any{"method": method, "url": url, "status": status}, duration, err)
 }
-
-// RecordCustom records a custom event
 func (rt *RequestTracer) RecordCustom(name string, details interface{}) {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-
-	entry := TraceEntry{
-		Name:      name,
-		Type:      "custom",
-		StartTime: time.Now(),
-		EndTime:   time.Now(),
-		Duration:  0,
-		Status:    "completed",
-		Details:   details,
-	}
-
-	if len(rt.currentPath) > 0 {
-		parent := rt.getCurrentTrace()
-		if parent != nil {
-			parent.Children = append(parent.Children, entry)
-		}
-	} else {
-		rt.Traces = append(rt.Traces, entry)
-	}
+	rt.record(name, "custom", details, 0, nil)
 }
 
-// GetStackTrace captures current goroutine stack
-func (rt *RequestTracer) GetStackTrace() string {
-	buf := make([]byte, 4096)
-	n := runtime.Stack(buf, false)
-	return string(buf[:n])
-}
-
-// Complete marks the tracer as complete
 func (rt *RequestTracer) Complete() {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-
-	rt.EndTime = time.Now()
-
-	// End any remaining open traces
-	for len(rt.currentPath) > 0 {
-		trace := rt.getCurrentTrace()
-		if trace != nil && trace.Status == "running" {
-			trace.EndTime = time.Now()
-			trace.Duration = trace.EndTime.Sub(trace.StartTime)
-			trace.Status = "completed"
-		}
-		rt.currentPath = rt.currentPath[:len(rt.currentPath)-1]
-	}
+	rt.state.mu.Lock()
+	defer rt.state.mu.Unlock()
+	rt.state.end = time.Now()
 }
 
-// GetTraces returns all traces
+func snapshot(nodes []*traceNode, now time.Time, closed bool) []TraceEntry {
+	out := make([]TraceEntry, len(nodes))
+	for i, node := range nodes {
+		e := node.entry
+		if e.NextCalls != nil {
+			calls := *e.NextCalls
+			e.NextCalls = &calls
+			if calls == 1 && !node.nextEnd.IsZero() && !e.EndTime.Before(node.nextEnd) {
+				e.NextTiming = &NextTiming{Before: node.nextStart.Sub(e.StartTime), Inside: node.nextEnd.Sub(node.nextStart), After: e.EndTime.Sub(node.nextEnd)}
+			}
+		}
+		if e.Status == "running" {
+			e.Duration = now.Sub(e.StartTime)
+			if closed {
+				e.Status = "unfinished"
+				e.EndTime = now
+			}
+		}
+		if len(node.children) > 0 {
+			e.Children = snapshot(node.children, now, closed)
+		}
+		out[i] = e
+	}
+	return out
+}
+
 func (rt *RequestTracer) GetTraces() []TraceEntry {
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-	return rt.Traces
+	s := rt.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.end
+	if now.IsZero() {
+		now = time.Now()
+	}
+	entries := snapshot(s.roots, now, !s.end.IsZero())
+	if len(entries) > 0 {
+		entries[0].Skipped = s.skipped
+	}
+	return entries
 }
 
-// Helper methods
-
-func (rt *RequestTracer) getCurrentTrace() *TraceEntry {
-	if len(rt.currentPath) == 0 {
-		return nil
-	}
-
-	// Check if root index is valid
-	if rt.currentPath[0] >= len(rt.Traces) {
-		return nil
-	}
-
-	trace := &rt.Traces[rt.currentPath[0]]
-	for i := 1; i < len(rt.currentPath); i++ {
-		if rt.currentPath[i] >= len(trace.Children) {
-			return nil // Invalid path, cannot traverse further
+// Maps retains the historical millisecond duration on top-level entries.
+// Precise monotonic offsets and nanosecond durations power the timeline.
+func (rt *RequestTracer) Maps() []map[string]any {
+	entries := rt.GetTraces()
+	maps := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		m := map[string]any{"name": e.Name, "type": e.Type, "status": e.Status, "start_time": e.StartTime, "end_time": e.EndTime, "start_ns": e.StartNS, "duration": e.Duration.Milliseconds(), "duration_ns": e.Duration, "details": e.Details, "children": e.Children}
+		if e.Error != "" {
+			m["error"] = e.Error
 		}
-		trace = &trace.Children[rt.currentPath[i]]
+		if e.Skipped > 0 {
+			m["skipped"] = e.Skipped
+		}
+		maps = append(maps, m)
 	}
-	return trace
+	return maps
 }
 
 // TracerContextKey is the public context key used to attach a *RequestTracer to a request context.

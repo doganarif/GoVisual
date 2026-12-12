@@ -19,6 +19,9 @@ Source files live under `src/`. The production build writes `dashboard.js` and `
 The main UI is organized around:
 
 - `App.tsx` for request state, SSE updates, filters, and top-level views
+- `components/Navigation.tsx` for responsive navigation and section URLs
+- `components/Review.tsx` for local scenarios, trace playback and comparison
+- `components/Live.tsx` for SSE data and request-specific goroutine samples
 - `components/RequestList.tsx` and `components/DetailPane.tsx` for request inspection
 - `components/RequestComparison.tsx` and `components/RequestReplay.tsx` for request actions
 - `components/Analytics.tsx`, `AgentActivity.tsx`, and `EnvironmentInfo.tsx` for secondary views

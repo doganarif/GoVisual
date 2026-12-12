@@ -59,7 +59,7 @@ export function EnvironmentInfo() {
         <CardHeader>
           <CardTitle>System info is disabled</CardTitle>
           <CardDescription>
-            The <code>/__viz/api/system-info</code> endpoint is off by default.
+            The system information endpoint is off by default.
             Enable it on the server with{" "}
             <code>govisual.WithSystemInfo(...)</code>, passing the env var
             allowlist you want exposed.

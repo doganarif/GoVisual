@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	"errors"
 	"net/http"
 	"runtime"
 	"runtime/pprof"
@@ -40,6 +41,7 @@ const (
 // mu field serializes those mutations. Readers (GetMetrics, JSON encoding,
 // EndProfiling) snapshot under the same mutex.
 type Metrics struct {
+	cpuOwner         bool
 	RequestID        string                   `json:"request_id"`
 	StartTime        time.Time                `json:"start_time"`
 	EndTime          time.Time                `json:"end_time"`
@@ -186,6 +188,7 @@ func (p *Profiler) StartProfiling(ctx context.Context, requestID string) context
 			if err := pprof.StartCPUProfile(&session.buffer); err == nil {
 				session.started = true
 				p.activeCPUProfile = session
+				metrics.cpuOwner = true
 			}
 		}
 		p.cpuProfileMu.Unlock()
@@ -405,12 +408,17 @@ func (p *Profiler) RecordSQLQuery(ctx context.Context, query string, duration ti
 	RecordSQL(ctx, query, duration, rows, err)
 }
 
-// RecordSQL attaches a query to the request profile carried by ctx. Without
-// an active profile it is a no-op, so it is safe to call unconditionally —
-// this is what the WrapDriver instrumentation uses.
+// RecordSQL records the query when profiling. A standalone trace gets timing
+// and row count only, without SQL text or raw errors.
 func RecordSQL(ctx context.Context, query string, duration time.Duration, rows int, err error) {
 	metrics, ok := ctx.Value(profileContextKey{}).(*Metrics)
 	if !ok || metrics == nil {
+		if sink := tracerSinkFromContext(ctx); sink != nil {
+			if err != nil {
+				err = errQueryFailed
+			}
+			sink.RecordSQL("", duration, rows, err)
+		}
 		return
 	}
 
@@ -429,6 +437,19 @@ func RecordSQL(ctx context.Context, query string, duration time.Duration, rows i
 
 	if sink := tracerSinkFromContext(ctx); sink != nil {
 		sink.RecordSQL(query, duration, rows, err)
+	}
+}
+
+var errQueryFailed = errors.New("query failed")
+var errTransportFailed = errors.New("transport failed")
+
+// TraceHTTP records timing without collecting a URL, headers or message bodies.
+func TraceHTTP(ctx context.Context, method string, duration time.Duration, status int, err error) {
+	if sink := tracerSinkFromContext(ctx); sink != nil {
+		if err != nil {
+			err = errTransportFailed
+		}
+		sink.RecordHTTP(method, "", duration, status, err)
 	}
 }
 
@@ -483,7 +504,11 @@ func (r *HTTPCallRecorder) Complete(duration time.Duration, status int, size int
 	method, url := call.Method, call.URL
 	r.metrics.mu.Unlock()
 	if r.sink != nil {
-		r.sink.RecordHTTP(method, url, duration, status, nil)
+		var err error
+		if status == 0 {
+			err = errTransportFailed
+		}
+		r.sink.RecordHTTP(method, url, duration, status, err)
 	}
 }
 
@@ -692,4 +717,10 @@ func (p *Profiler) stopCPUProfilingIfActive(requestID string) {
 		pprof.StopCPUProfile()
 		p.activeCPUProfile = nil
 	}
+}
+
+// LabelCPU is set before publishing the context. Only one request owns the sampler.
+func LabelCPU(ctx context.Context) bool {
+	m, _ := ctx.Value(profileContextKey{}).(*Metrics)
+	return m != nil && m.cpuOwner
 }

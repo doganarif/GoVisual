@@ -6,19 +6,29 @@ Two checkout handlers return the same `200 paid`. One charges twice. GoVisual sh
 
 ![The checkout demo moves from a lost reply to a duplicate write and finally a safe retry](docs/media/review.gif)
 
-[Watch the 30-second demo](https://github.com/doganarif/GoVisual/releases/download/v3.0.0/govisual-3.mp4) · [Review your own handler](docs/behavior-review.md) · [Upgrade from v2](docs/migration-v3.md) · [API](docs/api-reference.md)
+[Watch the 30-second demo](https://github.com/doganarif/GoVisual/releases/download/v3.1.0/govisual-3.mp4) · [Review your own handler](docs/behavior-review.md) · [Upgrade from v2](docs/migration-v3.md) · [API](docs/api-reference.md)
 
 ## Try it locally
 
 With Go 1.24 or newer, run the example directly.
 
 ```sh
-go run github.com/doganarif/govisual/v3/cmd/govisual@v3.0.0 demo
+go run github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0 demo
 ```
 
 Open [localhost:8787/__viz/#review](http://127.0.0.1:8787/__viz/#review). Switch from **Retry** to **Stable key**. The second call reuses the first write. Drag the trace cursor to step through the attempts, then change the first reply to a timeout and run the experiment.
 
 The payment service is simulated in memory. No account, model key, database or payment credentials are needed.
+
+## See where a request spends its time
+
+In the same demo, open [Flame graph](http://127.0.0.1:8787/__viz/#flame) and click `main.rankOffers` to zoom into the work behind a quote. Switch to **Timeline** to see how long authorization took and which calls ran in parallel. **Block at auth** shows exactly where the request stopped.
+
+![A sampled checkout CPU flame graph with hot functions](docs/media/flame.png)
+
+[Watch the 22-second walkthrough](https://github.com/doganarif/GoVisual/releases/download/v3.1.0/govisual-3-flame.mp4) · [Read the tracing guide](docs/middleware-tracing.md)
+
+Use `WithTracing(true)` for named middleware, handlers and function spans. Enable `WithProfiling(true)` to also sample CPU stacks.
 
 ## Inspect your app
 
@@ -60,7 +70,7 @@ Open [the inbox](http://127.0.0.1:8080/__viz/) and visit [/hello](http://127.0.0
 Use **Copy for agent** on a request or **Agent brief** on a review. The review brief contains the failed check, fixture digest and call sequence. Your agent can use the CLI from a terminal or connect to the [optional MCP server](docs/claude-code.md).
 
 ```sh
-go install github.com/doganarif/govisual/v3/cmd/govisual@v3.0.0
+go install github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0
 govisual skill
 ```
 
@@ -77,6 +87,7 @@ On your own app, replace `-demo` with `-url http://127.0.0.1:8080/__viz` and use
 | Goal | Command |
 | --- | --- |
 | Find failures | `govisual inspect -url URL -errors` |
+| Read a completed request profile | `govisual profile -url URL -id ID` |
 | Find active handlers | `govisual inspect -url URL -live` |
 | Start a fixture from captured traffic | `govisual capture -url URL -id ID > case.json` |
 | Generate a test after reviewing the fixture | `govisual test -package main -factory newHandler case.json > case_test.go` |

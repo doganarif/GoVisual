@@ -7,7 +7,7 @@ A review runs the same inputs through one or more fresh Go handlers. You choose 
 ## Run the checkout example
 
 ```sh
-go install github.com/doganarif/govisual/v3/cmd/govisual@v3.0.0
+go install github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0
 govisual demo
 ```
 
@@ -21,7 +21,9 @@ Select **Lost reply**. The first call records a payment, then the gateway return
 | Retry | 200 | 2 | 2 | Each attempt used a different key |
 | Stable key | 200 | 2 | 1 | The provider reused the first write |
 
-Drag the cursor under **Execution trace**. The write happens when the fixture accepts the call, before the simulated delay. K1 and K2 are per-run labels, never raw keys. The response digest covers the exact bytes emitted by the handler. Two identical digests can hide different side effects.
+Use **Compared with** to change the reference handler. GoVisual looks for the first difference between the selected handler and that reference. It initially favors a reference with an identical response and a different write count.
+
+Press **Play trace** or drag the cursor under **Execution trace**. Playback uses the recorded timings and sends no new requests. Short traces play in slow motion. Select an outbound call to see its start, duration, end and per-run key label. The write happens when the fixture accepts the call, before the simulated delay. K1 and K2 are per-run labels, never raw keys. The response digest covers the exact bytes emitted by the handler. Two identical digests can hide different side effects.
 
 Use **First dependency reply** to try HTTP 500, HTTP 429, a timeout or 500 ms of additional latency. Run the experiment, then return to **Fixture default** and run the suite again. A fault experiment never certifies a fix.
 

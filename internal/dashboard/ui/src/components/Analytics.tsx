@@ -45,14 +45,14 @@ export function Analytics({ requests, onClearAll, onImport }: AnalyticsProps) {
 
   return (
     <main class="flex-1 overflow-auto">
-      <header class="px-8 pt-6 pb-4 flex items-start justify-between gap-4 border-b border-zinc-200 bg-white">
+      <header class="px-4 sm:px-8 pt-6 pb-4 flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 bg-white">
         <div>
           <h1 class="text-2xl font-semibold tracking-tight">Analytics</h1>
           <p class="text-sm text-zinc-500 mt-1">
             Throughput, latency distribution, and per-endpoint breakdown.
           </p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="gv-analytics-actions flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-1 bg-zinc-100 rounded-md p-0.5">
             {(["5m", "15m", "1h", "6h", "24h", "all"] as const).map((r) => (
               <button
@@ -71,7 +71,7 @@ export function Analytics({ requests, onClearAll, onImport }: AnalyticsProps) {
           </div>
           <DataActions requests={filtered} onImport={onImport} />
           <button
-            onClick={onClearAll}
+            onClick={()=>{if(window.confirm("Clear all captured requests, including those outside the selected time range?"))onClearAll()}}
             class="text-xs text-red-700 border border-red-200 rounded-md px-2.5 py-1.5 hover:bg-red-50"
           >
             Clear all
@@ -79,13 +79,13 @@ export function Analytics({ requests, onClearAll, onImport }: AnalyticsProps) {
         </div>
       </header>
 
-      <div class="px-8 py-6 space-y-6">
+      <div class="px-4 sm:px-8 py-6 space-y-6">
         {filtered.length === 0 ? (
           <EmptyState range={range} />
         ) : (
           <Fragment>
             <HeroStats s={summary} />
-            <div class="grid grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <ThroughputCard requests={filtered} range={range} />
               <StatusBreakdown s={summary} />
             </div>
@@ -158,7 +158,7 @@ function summarize(reqs: RequestLog[]): Summary {
 
 function HeroStats({ s }: { s: Summary }) {
   return (
-    <section class="grid grid-cols-6 gap-3">
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       <Metric label="Total" value={s.total.toLocaleString()} sub={`${s.rps.toFixed(2)} rps`} accent="dark" />
       <Metric label="Error rate" value={`${(s.errorRate * 100).toFixed(1)}%`} sub={`${s.fourXX + s.fiveXX} of ${s.total}`} accent={s.errorRate > 0.05 ? "red" : "default"} />
       <Metric label="p50" value={formatMs(s.p50)} />
@@ -213,8 +213,8 @@ function ThroughputCard({
 }) {
   const data = useMemo(() => buildThroughput(requests, range), [requests, range]);
   return (
-    <section class="bg-white border border-zinc-200 rounded-xl p-5 col-span-2 flex flex-col">
-      <header class="flex items-center justify-between mb-4">
+    <section class="bg-white border border-zinc-200 rounded-xl p-5 lg:col-span-2 flex flex-col">
+      <header class="flex items-center justify-between flex-wrap gap-2 mb-4">
         <div>
           <h3 class="text-sm font-semibold">Throughput</h3>
           <p class="text-xs text-zinc-500 mt-0.5">Requests per bucket · errors overlaid</p>
@@ -292,7 +292,7 @@ function ThroughputSvg({ data }: { data: ThroughputBucket[] }) {
     return (
       <g key={i}>
         {successH > 0 && (
-          <rect x={x} y={yAt(d.total)} width={bw} height={totalH - errH} fill="#18181b" opacity={0.78}>
+          <rect x={x} y={yAt(d.total)} width={bw} height={totalH - errH} fill="var(--gv-accent)">
             <title>{`${fmtTime(d.t)} · ${d.total} req${d.total === 1 ? "" : "s"}`}</title>
           </rect>
         )}
@@ -325,8 +325,8 @@ function ThroughputSvg({ data }: { data: ThroughputBucket[] }) {
       {/* Y-axis grid + labels */}
       {yTicks.map((v, i) => (
         <g key={i}>
-          <line x1={padL} y1={yAt(v)} x2={w - padR} y2={yAt(v)} stroke="#f4f4f5" />
-          <text x={padL - 6} y={yAt(v) + 3} text-anchor="end" font-size="10" fill="#71717a">
+          <line x1={padL} y1={yAt(v)} x2={w - padR} y2={yAt(v)} stroke="var(--gv-line)" />
+          <text x={padL - 6} y={yAt(v) + 3} text-anchor="end" font-size="10" fill="var(--gv-muted)">
             {v}
           </text>
         </g>
@@ -336,7 +336,7 @@ function ThroughputSvg({ data }: { data: ThroughputBucket[] }) {
 
       {/* X labels — anchored so they never overrun the chart edges. */}
       {xLabels.map((x, i) => (
-        <text key={i} x={x.x} y={h - 8} text-anchor={x.anchor as any} font-size="10" fill="#71717a">
+        <text key={i} x={x.x} y={h - 8} text-anchor={x.anchor as any} font-size="10" fill="var(--gv-muted)">
           {x.label}
         </text>
       ))}
@@ -356,7 +356,7 @@ function Legend() {
   return (
     <div class="flex items-center gap-4 text-[11px] text-zinc-500">
       <span class="flex items-center gap-1.5">
-        <span class="w-2.5 h-2.5 rounded-sm bg-zinc-900/80" />
+        <span class="w-2.5 h-2.5 rounded-sm bg-[var(--gv-accent)]" />
         Requests
       </span>
       <span class="flex items-center gap-1.5">
@@ -386,7 +386,7 @@ function StatusBreakdown({ s }: { s: Summary }) {
         <h3 class="text-sm font-semibold">Status</h3>
         <p class="text-xs text-zinc-500 mt-0.5">By response class</p>
       </header>
-      <div class="flex items-center gap-5">
+      <div class="flex flex-wrap items-center gap-5">
         <Donut segments={segments} total={total} />
         <div class="flex-1 space-y-1.5">
           {segments.map((seg) => {
@@ -425,7 +425,7 @@ function Donut({
   return (
     <div class="relative shrink-0">
       <svg width="100" height="100" viewBox="0 0 100 100" class="-rotate-90">
-        <circle cx="50" cy="50" r={radius} fill="none" stroke="#f4f4f5" stroke-width="12" />
+        <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--gv-line)" stroke-width="12" />
         {segments.map((seg, i) => {
           if (total === 0 || seg.value === 0) return null;
           const len = (seg.value / total) * circumference;
@@ -487,7 +487,7 @@ function LatencyHistogram({ requests }: { requests: RequestLog[] }) {
         <h3 class="text-sm font-semibold">Latency distribution</h3>
         <p class="text-xs text-zinc-500 mt-0.5">Where requests fall on the response-time spectrum</p>
       </header>
-      <div class="grid grid-cols-9 gap-2 items-end h-32">
+      <div class="overflow-x-auto"><div class="min-w-[530px]"><div class="grid grid-cols-9 gap-2 items-end h-32">
         {counts.map((c, i) => {
           const heightPct = (c / max) * 100;
           return (
@@ -510,7 +510,7 @@ function LatencyHistogram({ requests }: { requests: RequestLog[] }) {
             {b.label}
           </div>
         ))}
-      </div>
+      </div></div></div>
     </section>
   );
 }

@@ -3,127 +3,120 @@ package profiling
 import (
 	"bytes"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/google/pprof/profile"
 )
 
-// FlameGraphNode represents a node in the flame graph
+// FlameGraphNode is a single call site. Value is inclusive nanoseconds, Self
+// is the weight of samples whose innermost known frame ended at this site.
 type FlameGraphNode struct {
 	Name     string            `json:"name"`
-	Value    int64             `json:"value"` // Time spent in nanoseconds
-	Children []*FlameGraphNode `json:"children"`
+	File     string            `json:"file,omitempty"`
+	Line     int64             `json:"line,omitempty"`
+	Value    int64             `json:"value"`
+	Self     int64             `json:"self"`
+	Samples  int64             `json:"samples"`
+	Children []*FlameGraphNode `json:"children,omitempty"`
 }
 
-// FlameGraph generates flame graph data from CPU profile
 type FlameGraph struct {
 	Root        *FlameGraphNode `json:"root"`
 	TotalTime   int64           `json:"total_time"`
 	SampleCount int64           `json:"sample_count"`
 }
 
-// GenerateFlameGraph generates a flame graph from CPU profile data
-func GenerateFlameGraph(profileData []byte) (*FlameGraph, error) {
-	if len(profileData) == 0 {
-		return nil, fmt.Errorf("no profile data available")
-	}
+// GenerateFlameGraph is for offline, whole-process profiles.
+func GenerateFlameGraph(data []byte) (*FlameGraph, error) {
+	return graph(data, "")
+}
 
-	// Parse the profile
-	prof, err := profile.Parse(bytes.NewReader(profileData))
+// RequestFlameGraph excludes other traffic, sampler overhead and unlabelled
+// background work. Never substitute process samples for a missing request.
+func RequestFlameGraph(data []byte, id string) (*FlameGraph, error) {
+	if id == "" {
+		return nil, fmt.Errorf("missing request ID")
+	}
+	return graph(data, id)
+}
+
+func graph(data []byte, id string) (*FlameGraph, error) {
+	p, err := profile.Parse(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse profile: %w", err)
+		return nil, fmt.Errorf("read CPU profile: %w", err)
 	}
-
-	// Build the flame graph
-	root := &FlameGraphNode{
-		Name:     "root",
-		Value:    0,
-		Children: make([]*FlameGraphNode, 0),
+	cpu, count := -1, -1
+	for i, t := range p.SampleType {
+		if t.Type == "cpu" && t.Unit == "nanoseconds" {
+			cpu = i
+		}
+		if t.Type == "samples" && t.Unit == "count" {
+			count = i
+		}
 	}
-
-	// Process each sample in the profile
-	for _, sample := range prof.Sample {
-		value := sample.Value[1] // CPU nanoseconds
-		if value == 0 {
+	if cpu < 0 {
+		return nil, fmt.Errorf("missing CPU nanoseconds")
+	}
+	root := &FlameGraphNode{Name: "root"}
+	type edge struct {
+		parent   *FlameGraphNode
+		function string
+		file     string
+		line     int64
+	}
+	indexes := make(map[edge]*FlameGraphNode)
+	for _, sample := range p.Sample {
+		if id != "" {
+			labels := sample.Label["govisual.request"]
+			if len(labels) != 1 || labels[0] != id {
+				continue
+			}
+		}
+		if cpu >= len(sample.Value) || sample.Value[cpu] <= 0 {
 			continue
 		}
-
-		// Build the stack trace path
-		path := make([]string, 0, len(sample.Location))
+		value, n := sample.Value[cpu], int64(1)
+		if count >= 0 && count < len(sample.Value) && sample.Value[count] > 0 {
+			n = sample.Value[count]
+		}
+		parent := root
+		add := func(name, file string, line int64) {
+			k := edge{parent, name, file, line}
+			node := indexes[k]
+			if node == nil {
+				node = &FlameGraphNode{Name: name, File: file, Line: line}
+				indexes[k] = node
+				parent.Children = append(parent.Children, node)
+			}
+			node.Value += value
+			node.Samples += n
+			parent = node
+		}
 		for i := len(sample.Location) - 1; i >= 0; i-- {
-			loc := sample.Location[i]
-			for j := len(loc.Line) - 1; j >= 0; j-- {
-				line := loc.Line[j]
-				funcName := line.Function.Name
-				if funcName != "" {
-					// Simplify function names
-					funcName = simplifyFunctionName(funcName)
-					path = append(path, funcName)
+			lines := sample.Location[i].Line
+			for j := len(lines) - 1; j >= 0; j-- {
+				l := lines[j]
+				if l.Function == nil || l.Function.Name == "" {
+					continue
 				}
+				file := l.Function.Filename
+				if file != "" {
+					file = filepath.Base(strings.ReplaceAll(file, "\\", "/"))
+				}
+				// Preserve receiver names and package identities. Shorten in the UI only.
+				add(l.Function.Name, file, l.Line)
 			}
 		}
-
-		// Add to the tree
-		addToTree(root, path, value)
-	}
-
-	// Calculate total time
-	var totalTime int64
-	for _, child := range root.Children {
-		totalTime += child.Value
-	}
-
-	return &FlameGraph{
-		Root:        root,
-		TotalTime:   totalTime,
-		SampleCount: int64(len(prof.Sample)),
-	}, nil
-}
-
-// addToTree adds a stack trace path to the flame graph tree
-func addToTree(root *FlameGraphNode, path []string, value int64) {
-	current := root
-
-	for _, name := range path {
-		// Find or create child node
-		var child *FlameGraphNode
-		for _, c := range current.Children {
-			if c.Name == name {
-				child = c
-				break
-			}
+		if parent == root {
+			add("Unknown frame", "", 0)
 		}
-
-		if child == nil {
-			child = &FlameGraphNode{
-				Name:     name,
-				Value:    0,
-				Children: make([]*FlameGraphNode, 0),
-			}
-			current.Children = append(current.Children, child)
-		}
-
-		child.Value += value
-		current = child
+		parent.Self += value
+		root.Samples += n
+		root.Value += value
 	}
-}
-
-// simplifyFunctionName simplifies a function name for display
-func simplifyFunctionName(name string) string {
-	// Remove parameter types for cleaner display
-	if idx := strings.Index(name, "("); idx > 0 {
-		name = name[:idx]
-	}
-
-	// Shorten package paths
-	parts := strings.Split(name, "/")
-	if len(parts) > 2 {
-		// Keep last two parts of the path
-		name = ".../" + strings.Join(parts[len(parts)-2:], "/")
-	}
-
-	return name
+	return &FlameGraph{Root: root, TotalTime: root.Value, SampleCount: root.Samples}, nil
 }
 
 // GetHotSpots identifies the hottest code paths
@@ -165,10 +158,10 @@ func findHotSpots(node *FlameGraphNode, path []string, totalTime int64, threshol
 	percentage := float64(node.Value) / float64(totalTime) * 100
 
 	// Add current path
-	currentPath := append(path, node.Name)
+	currentPath := append(append([]string(nil), path...), node.Name)
 
 	// Check if this node is a hotspot
-	if percentage >= threshold {
+	if percentage >= threshold && node.Name != "root" {
 		*hotspots = append(*hotspots, HotSpot{
 			Path:       currentPath,
 			Name:       node.Name,
@@ -193,8 +186,13 @@ func convertNodeToD3(node *FlameGraphNode, totalTime int64) map[string]interface
 	d3Node := map[string]interface{}{
 		"name":  node.Name,
 		"value": node.Value,
+		"self":  node.Self, "samples": node.Samples,
 	}
 
+	if node.File != "" {
+		d3Node["file"] = node.File
+		d3Node["line"] = node.Line
+	}
 	if totalTime > 0 {
 		d3Node["percentage"] = fmt.Sprintf("%.2f%%", float64(node.Value)/float64(totalTime)*100)
 	}
@@ -224,8 +222,8 @@ func generateTextNode(buf *bytes.Buffer, node *FlameGraphNode, stack []string) {
 	}
 
 	// Write current stack with value
-	if len(stack) > 0 && node.Value > 0 {
-		fmt.Fprintf(buf, "%s %d\n", strings.Join(stack, ";"), node.Value)
+	if len(stack) > 0 && node.Self > 0 {
+		fmt.Fprintf(buf, "%s %d\n", strings.Join(stack, ";"), node.Self)
 	}
 
 	// Process children

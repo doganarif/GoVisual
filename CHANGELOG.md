@@ -2,6 +2,24 @@
 
 All notable changes to GoVisual are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.0] - 2026-12-12
+
+### Added
+
+- Interactive per-request [CPU flame graphs and execution timelines](docs/middleware-tracing.md) with stack search, zoom, source locations and hot functions.
+- `WithTracing`, `TraceMiddleware`, `TraceHandler` and `TraceFunc` for named spans. Inspect parallel work, short circuits and time before, inside and after a call to `next`.
+- `govisual profile -url URL -id ID` and a clipboard summary for local debugging tools. These exports omit HTTP bodies, headers, SQL text and raw error messages.
+- A local checkout workload with a blocked path and a streaming request in the demo.
+
+### Changed
+
+- The dashboard supports direct links to each view, a responsive request inspector, comparison of handler variants and playback of recorded review traces.
+
+### Fixed
+
+- CPU flame graphs filter by the selected request's label and preserve sample weights. Parent frames no longer double-count their children.
+- Handler timing excludes CPU profile flushing. Concurrent child spans retain their individual parents.
+
 ## [v3.0.0] - 2026-12-12
 
 ### Added

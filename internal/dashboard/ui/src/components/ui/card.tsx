@@ -11,7 +11,7 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       className={cn(
-        "rounded-lg border border-slate-200 bg-white text-slate-950 shadow-sm",
+        "rounded-lg border border-zinc-200 bg-white text-zinc-900",
         className
       )}
       {...props}
@@ -36,7 +36,7 @@ const CardTitle = forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       className={cn(
-        "text-2xl font-semibold leading-none tracking-tight",
+        "text-base font-semibold leading-snug tracking-tight",
         className
       )}
       {...props}
@@ -49,7 +49,7 @@ const CardDescription = forwardRef<HTMLDivElement, CardProps>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("text-sm text-slate-500", className)}
+      className={cn("text-sm text-zinc-500 break-words", className)}
       {...props}
     />
   )

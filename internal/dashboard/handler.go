@@ -111,6 +111,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.handleReplayRequest(w, r)
 		case "/api/metrics":
 			h.handleMetrics(w, r)
+		case "/api/profile":
+			h.handleProfile(w, r)
 		case "/api/flamegraph":
 			h.handleFlameGraph(w, r)
 		case "/api/bottlenecks":
@@ -696,6 +698,7 @@ func (h *Handler) handleMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleFlameGraph(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 
 	requestID := r.URL.Query().Get("id")
@@ -705,35 +708,18 @@ func (h *Handler) handleFlameGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var cpuProfile []byte
-	found := false
-	if h.profiler != nil {
-		if m, ok := h.profiler.GetMetrics(requestID); ok {
-			cpuProfile = m.CPUProfile
-			found = true
-		}
-	}
-
-	if !found {
-		reqLog, ok := h.store.Get(requestID)
-		if !ok || reqLog.PerformanceMetrics == nil {
-			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte(`{"error":"Metrics not found for this request"}`))
-			return
-		}
-		cpuProfile = reqLog.PerformanceMetrics.CPUProfile
-	}
-
+	log, _ := h.store.Get(requestID)
+	cpuProfile := h.cpuProfile(requestID, log)
 	if len(cpuProfile) == 0 {
 		w.WriteHeader(http.StatusNotFound)
 		w.Write([]byte(`{"error":"No CPU profile data available"}`))
 		return
 	}
 
-	flameGraph, err := profiling.GenerateFlameGraph(cpuProfile)
+	flameGraph, err := profiling.RequestFlameGraph(cpuProfile, requestID)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(fmt.Sprintf(`{"error":"Failed to generate flame graph: %v"}`, err)))
+		w.Write([]byte(`{"error":"Failed to generate flame graph"}`))
 		return
 	}
 

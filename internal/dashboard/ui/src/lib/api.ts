@@ -76,6 +76,10 @@ export interface Bottleneck {
 }
 
 export interface FlameGraphNode {
+  samples?: number;
+  self?: number;
+  file?: string;
+  line?: number;
   name: string;
   value: number;
   percentage?: string;
@@ -170,7 +174,7 @@ class API {
     return request<T>(this.baseURL+"/review",query ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(query),signal}:{signal});
   }
 
-  active(id:string,signal:AbortSignal){
+  active(id:string,signal?:AbortSignal){
     return request<RequestLog[]>(this.baseURL+"/live?id="+encodeURIComponent(id),{signal});
   }
 
@@ -178,8 +182,13 @@ class API {
     return request<{function:string;file:string;line:number}[][]>(this.baseURL+"/stack?id="+encodeURIComponent(id),{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
   }
 
-  getRequests(signal?: AbortSignal): Promise<RequestLog[]> {
-    return request<RequestLog[]>(`${this.baseURL}/requests`, { signal });
+  async getRequests(signal?: AbortSignal) {
+    const response = await fetch(`${this.baseURL}/requests`, { signal });
+    if (!response.ok) throw new ApiError(response.status, await response.text());
+    return {
+      data: (await response.json()) as RequestLog[],
+      demo: response.headers.get("X-GoVisual-Demo") === "checkout",
+    };
   }
 
   async clearRequests(): Promise<void> {

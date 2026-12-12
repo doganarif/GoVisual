@@ -28,6 +28,7 @@ type ErrorHandler func(error)
 type Config struct {
 	active       *middleware.Active
 	sampleStacks bool
+	tracing      bool
 	suite        *review.Suite
 	MaxRequests  int
 
@@ -375,3 +376,7 @@ func WithStackSampling(enabled bool) Option { return func(c *Config) { c.sampleS
 // WithReview registers local test cases. The handler factory must use isolated
 // dependencies. A review executes real application code. Disabled for remote dashboards.
 func WithReview(s *review.Suite) Option { return func(c *Config) { c.suite = s } }
+
+// WithTracing enables scoped middleware, handler and function timings without
+// starting a CPU profiler. WithProfiling already includes this functionality.
+func WithTracing(enabled bool) Option { return func(c *Config) { c.tracing = enabled } }

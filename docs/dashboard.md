@@ -30,11 +30,17 @@ handler := govisual.Wrap(
 - **Inbox** shows all captured requests.
 - **Errors** includes HTTP 4xx/5xx responses, requests with a recorded `Error`, and captured panics.
 - **Slow** shows requests that took at least 200ms.
+- **Flame graph** opens at `#flame`. Select a request, zoom into sampled CPU stacks and switch to the [execution timeline](middleware-tracing.md) for middleware, handler and function timings.
+- **Behavior review** compares calls and simulated writes across handlers registered with `WithReview`. See [the review guide](behavior-review.md).
 - **Analytics** summarizes throughput, response classes, latency, and endpoints. JSON/CSV export, client-local JSON import, and clearing the store are available here. Imported rows are temporary UI state and are replaced by the next authoritative live snapshot or reload.
 - **Agents** shows recent MCP activity when the same `*store.ActivityLog` is passed to GoVisual and the MCP module.
 - **Environment** shows runtime information only when `WithSystemInfo(...)` is enabled. Environment variables are limited to the names you explicitly allowlist.
 
-Use the path search and 2xx/3xx/4xx/5xx chips to narrow the request list. New requests arrive over Server-Sent Events, so the list updates without polling or reloading.
+Search by path, method, status or request ID. Select a status class to narrow the list, or **Active** to see only requests in progress. Completed requests arrive over Server-Sent Events. The dashboard also polls for active handlers while a request list is open.
+
+Press `/` to focus the search field, `Enter` to open the first result and `Esc` to clear the query. Outside the search field, press `J` or `K` to move between rows. On narrow screens, use **Requests** to return from a detail view. Each section has its own URL fragment, so browser history works between views.
+
+In the built-in demo, **Try live stream** starts a synthetic SSE request and opens it in the inbox. Click **Sample goroutines** while the stream is active. The last sample remains in the open overview after the request finishes. Other applications never show the stream demo button.
 
 ## Request details
 

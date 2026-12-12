@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node build.js --watch",
     "build": "node build.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@preact/compat": "^18.3.1",

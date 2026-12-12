@@ -59,3 +59,45 @@ func TestNestedTraceSiblings(t *testing.T) {
 		t.Fatalf("children = [%s, %s], want [step 1, step 2]", root.Children[0].Name, root.Children[1].Name)
 	}
 }
+
+func TestClosedTraceSnapshots(t *testing.T) {
+	rt := NewRequestTracer("request")
+	rt.StartTrace("handler", "handler", nil)
+	m := rt.Branch("auth", "middleware", "main.go", 50)
+	before := rt.GetTraces()[0].Children[0]
+	m.BeginNext()
+	late := m.Branch("goroutine", "function", "main.go", 55)
+	m.EndNext()
+	m.Finish(nil)
+	rt.EndTrace(nil)
+	rt.Complete()
+	late.Finish(nil)
+	late.RecordCustom("late work", nil)
+	m.BeginNext()
+	after := rt.GetTraces()[0].Children[0]
+	if *before.NextCalls != 0 || before.Status != "running" || *after.NextCalls != 1 || after.Status != "completed" || after.NextTiming == nil {
+		t.Fatal(before, after)
+	}
+	if g := after.Children[0]; g.Status != "unfinished" || len(g.Children) > 0 || g.EndTime.IsZero() {
+		t.Fatal(g)
+	}
+}
+
+func TestBoundedTrace(t *testing.T) {
+	rt := NewRequestTracer("request")
+	rt.StartTrace("handler", "handler", nil)
+	child := rt
+	for i := 1; i < maxTraceDepth; i++ {
+		child = child.Branch("inner", "function", "", 0)
+	}
+	if child.Branch("ignored", "function", "", 0) != nil {
+		t.Fatal("depth not bounded")
+	}
+	for range maxTraceEntries {
+		rt.RecordCustom("event", nil)
+	}
+	root := rt.GetTraces()[0]
+	if len(root.Children) != maxTraceEntries-maxTraceDepth+1 || root.Skipped != maxTraceDepth+1 {
+		t.Fatal(len(root.Children), root.Skipped)
+	}
+}
