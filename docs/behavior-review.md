@@ -7,7 +7,7 @@ A review runs the same inputs through one or more fresh Go handlers. You choose 
 ## Run the checkout example
 
 ```sh
-go install github.com/doganarif/govisual/v3/cmd/govisual@v3.0.0
+go install github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0
 govisual demo
 ```
 

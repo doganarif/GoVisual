@@ -47,7 +47,7 @@ func run(args []string, out, diagnostics io.Writer) int {
 	}
 	cmd := args[0]
 	if cmd == "version" || cmd == "--version" {
-		fmt.Fprintln(out, "govisual 3.0.0")
+		fmt.Fprintln(out, "govisual 3.1.0")
 		return 0
 	}
 	if cmd == "diff" {

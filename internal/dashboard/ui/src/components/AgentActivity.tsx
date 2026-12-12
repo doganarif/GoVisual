@@ -127,7 +127,7 @@ function EmptyState({
     : demo
       ? `govisual verify -demo -variant retry
 govisual verify -demo -variant stable-key`
-      : `go install github.com/doganarif/govisual/v3/cmd/govisual@v3.0.0
+      : `go install github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0
 govisual skill`;
   const choose = (isMcp: boolean) => {
     setMCP(isMcp);

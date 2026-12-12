@@ -1,6 +1,6 @@
 # Trace one Go request
 
-Run `go run ./cmd/govisual demo` from this checkout and open [Flame graph](http://127.0.0.1:8787/__viz/#flame). The demo records a real local request at startup. **Run checkout** repeats a time-bounded calculation with a local inventory fixture. **Block at auth** runs the same chain with a simulated denial.
+Run `go run github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0 demo` and open [Flame graph](http://127.0.0.1:8787/__viz/#flame). The demo records a real local request at startup. **Run checkout** repeats a time-bounded calculation with a local inventory fixture. **Block at auth** runs the same chain with a simulated denial.
 
 ![CPU samples and hot functions for the checkout handler](media/flame.png)
 
@@ -87,11 +87,12 @@ CPU time and elapsed time can differ in either direction. A waiting request can 
 
 ## Share a diagnostic
 
-**Copy for agent** puts JSON on the local clipboard with timings, outcomes, up to 20 hot functions and a representative stack for each. To read a completed trace and the full sampled CPU tree from the same checkout, run these commands using the request ID returned by `inspect`.
+**Copy for agent** puts JSON on the local clipboard with timings, outcomes, up to 20 hot functions and a representative stack for each. To read a completed trace and the full sampled CPU tree from a terminal, run these commands using the request ID returned by `inspect`.
 
 ```sh
-go run ./cmd/govisual inspect -url http://127.0.0.1:8787/__viz
-go run ./cmd/govisual profile -url http://127.0.0.1:8787/__viz -id ID
+go install github.com/doganarif/govisual/v3/cmd/govisual@v3.1.0
+govisual inspect -url http://127.0.0.1:8787/__viz
+govisual profile -url http://127.0.0.1:8787/__viz -id ID
 ```
 
 The CLI reads `GET /api/profile?id=ID` under the dashboard mount. All report durations and offsets are nanoseconds. CPU nodes contain inclusive `value`, exclusive `self`, sample count and children when present. The CPU tree can be absent or have zero samples. The profile report omits headers, bodies, route URLs, SQL text, event attributes and error messages. Review span names, source identifiers and event names before sharing.
