@@ -1,4 +1,5 @@
 import { Stack, Brief, Stream } from "./Live";
+import { ArrowLeft, ArrowRight, MousePointerClick, Radio } from "lucide-preact";
 import { h, Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -18,6 +19,9 @@ type Tab = "overview" | "headers" | "body" | "trace" | "logs" | "performance";
 
 interface DetailPaneProps {
   request: RequestLog | null;
+  count: number;
+  onFirst: () => void;
+  onBack: () => void;
   onReplay?: (req: RequestLog) => void;
   onCompareAdd?: (req: RequestLog) => void;
   comparePending?: boolean;
@@ -28,24 +32,25 @@ export function DetailPane({
   onReplay,
   onCompareAdd,
   comparePending,
+  count, onBack, onFirst,
 }: DetailPaneProps) {
   const [tab, setTab] = useState<Tab>("overview");
   const [metrics, setMetrics] = useState<PerformanceMetrics | null>(null);
   const [flame, setFlame] = useState<FlameGraphNode | null>(null);
   const [loadingMetrics, setLoadingMetrics] = useState(false);
 
-  // Reset tab + metrics when the selected request changes. An AbortController
+  useEffect(() => setTab("overview"), [request?.ID]);
+
+  // Reset metrics when the selected request changes. An AbortController
   // cancels any in-flight metric load so a slow response from a previous
   // selection can't overwrite the current pane.
   useEffect(() => {
     if (!request?.ID || request.Live) {
       setMetrics(null);
       setFlame(null);
-      setTab("overview");
       return;
     }
     const controller = new AbortController();
-    setTab("overview");
     setMetrics(null);
     setFlame(null);
     setLoadingMetrics(true);
@@ -74,7 +79,7 @@ export function DetailPane({
 
   // Lazy-load the flame graph the first time the Performance tab is shown.
   useEffect(() => {
-    if (tab !== "performance" || !request?.ID || flame) return;
+    if (tab !== "performance" || !request?.ID || request.Live || flame) return;
     const controller = new AbortController();
     api
       .getFlameGraph(request.ID, controller.signal)
@@ -88,23 +93,25 @@ export function DetailPane({
         console.error("Failed to load flame graph:", err);
       });
     return () => controller.abort();
-  }, [tab, request?.ID]);
+  }, [tab, request?.ID, request?.Live]);
 
   if (!request) {
     return (
-      <main class="flex-1 flex items-center justify-center bg-zinc-50/40">
-        <div class="text-center max-w-sm">
-          <div class="w-12 h-12 mx-auto rounded-full bg-zinc-100 flex items-center justify-center mb-3 text-zinc-400">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="9 11 12 14 22 4" />
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-            </svg>
+      <main class="gv-unselected">
+        {count ? (
+          <div>
+            <MousePointerClick size={24} />
+            <h2>Inspect a request</h2>
+            <p>Choose a request to view headers, response data and timing.</p>
+            <button onClick={onFirst}>Open first request <ArrowRight size={15} /></button>
           </div>
-          <h3 class="text-sm font-medium text-zinc-900">No request selected</h3>
-          <p class="text-xs text-zinc-500 mt-1">
-            Pick a request from the list to see headers, body, and timing.
-          </p>
-        </div>
+        ):(
+          <div>
+            <Radio size={24} />
+            <h2>Request inspector</h2>
+            <p>When a request arrives, select it to inspect the handler while it runs.</p>
+          </div>
+        )}
       </main>
     );
   }
@@ -114,15 +121,16 @@ export function DetailPane({
   const hasLogs = !!request.Logs && request.Logs.length > 0;
 
   return (
-    <main class="flex-1 flex flex-col bg-white overflow-hidden">
+    <main class="gv-detail flex-1 flex flex-col overflow-hidden">
+      <button class="gv-back" onClick={onBack}><ArrowLeft size={16}/> Requests</button>
       {/* Header */}
-      <div class="px-6 py-4 border-b border-zinc-200 flex flex-wrap items-start justify-between gap-4">
+      <div class="gv-detail-head px-6 py-4 border-b border-zinc-200 flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
           <div class="flex items-center gap-2 mb-1 flex-wrap">
             <span class="text-xs font-semibold text-blue-700 px-1.5 py-0.5 rounded bg-blue-50">
               {request.Method}
             </span>
-            <h2 class="text-base font-mono truncate">{request.Path}</h2>
+            <h2 class="text-base font-mono break-all">{request.Path}</h2>
             <span class={cn("text-xs font-mono px-1.5 py-0.5 rounded", statusPill(request.StatusCode))}>
               {request.Live?"In progress":request.StatusCode}
             </span>
@@ -137,7 +145,7 @@ export function DetailPane({
             </span>
           </div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
+        <div class="gv-detail-actions flex items-center gap-1 flex-wrap">
           <Brief key={request.ID} request={request}/>
           {onReplay && (
             <button
@@ -172,10 +180,11 @@ export function DetailPane({
 
       {/* Tabs */}
       <div class="px-6 border-b border-zinc-200">
-        <nav class="flex gap-1 -mb-px">
+        <nav aria-label="Request details" class="gv-detail-tabs flex gap-1 -mb-px">
           {(["overview", "headers", "body", "trace"] as const).map((t) => (
             <button
               key={t}
+              aria-pressed={tab === t}
               onClick={() => setTab(t)}
               class={cn(
                 "px-3 py-2.5 text-sm border-b-2",
@@ -189,7 +198,7 @@ export function DetailPane({
           ))}
           {hasLogs && (
             <button
-              onClick={() => setTab("logs")}
+              aria-pressed={tab === "logs"} onClick={() => setTab("logs")}
               class={cn(
                 "px-3 py-2.5 text-sm border-b-2",
                 tab === "logs"
@@ -202,7 +211,7 @@ export function DetailPane({
           )}
           {hasMetrics && (
             <button
-              onClick={() => setTab("performance")}
+              aria-pressed={tab === "performance"} onClick={() => setTab("performance")}
               class={cn(
                 "px-3 py-2.5 text-sm border-b-2",
                 tab === "performance"
@@ -216,7 +225,7 @@ export function DetailPane({
         </nav>
       </div>
 
-      <div class="flex-1 overflow-auto p-6 space-y-5">
+      <div class="gv-detail-body flex-1 overflow-auto p-6 space-y-5">
         {tab === "overview" && <Overview request={request} />}
         {tab === "headers" && <Headers request={request} />}
         {tab === "body" && <Body request={request} />}
@@ -335,14 +344,14 @@ function shellQuote(s: string): string {
 function Overview({ request }: { request: RequestLog }) {
   return (
     <Fragment>
-      {request.Live&&request.CanSample&&<Stack key={request.ID} id={request.ID}/>}
       <Stream request={request}/>
-      <section class="grid grid-cols-4 gap-3">
+      <Stack key={request.ID} id={request.ID} available={!!request.Live&&!!request.CanSample}/>
+      <section class="gv-stats grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Duration" value={formatDuration(request.Duration)} />
         <Stat label="Status" value={request.StatusCode?String(request.StatusCode):"Waiting"} />
         <Stat
-          label="Response size"
-          value={formatBytes(request.ResponseBody?.length || 0)}
+          label="Captured body"
+          value={request.ResponseBody === undefined ? "—" : formatBytes(new TextEncoder().encode(request.ResponseBody).length)}
         />
         <Stat
           label="Query"
@@ -510,7 +519,7 @@ function HeadersCard({
       ) : (
         <div class={cn("divide-y divide-zinc-100", compact && "max-h-64 overflow-auto")}>
           {entries.map(([k, values]) => (
-            <div key={k} class="grid grid-cols-[180px_1fr] gap-3 px-4 py-2 text-xs font-mono">
+            <div key={k} class="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-1 sm:gap-3 px-4 py-2 text-xs font-mono">
               <div class="text-zinc-500 truncate" title={k}>{k}</div>
               <div class="text-zinc-900 break-all">{values.join(", ")}</div>
             </div>

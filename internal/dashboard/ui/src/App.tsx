@@ -2,7 +2,7 @@ import { Review } from "./components/Review";
 import { h, Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, RequestLog } from "./lib/api";
-import { RailNav, View } from "./components/RailNav";
+import { Navigation, View, currentView } from "./components/Navigation";
 import { RequestList } from "./components/RequestList";
 import { DetailPane } from "./components/DetailPane";
 import { AgentActivity } from "./components/AgentActivity";
@@ -37,9 +37,16 @@ function dedupeRequests(requests: RequestLog[]): RequestLog[] {
 
 export function App() {
   const [requests, setRequests] = useState<RequestLog[]>([]);
-  const [view, setView] = useState<View>(
-    location.hash === "#review" ? "review" : "inbox",
-  );
+  const [view, setView] = useState<View>(currentView);
+  useEffect(() => {
+    const navigate = () => setView(currentView());
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  const navigate = (next: View) => {
+    setView(next);
+    if (location.hash !== "#" + next) location.hash = next;
+  };
   const [selected, setSelected] = useState<RequestLog | null>(null);
 
   // Search + status filter live at the App level so they persist across view
@@ -52,7 +59,11 @@ export function App() {
   const [showComparison, setShowComparison] = useState(false);
   const [replayRequest, setReplayRequest] = useState<RequestLog | null>(null);
   const [live, setLive] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [streamError, setStreamError] = useState(false);
 
+  const [onlyActive, setOnlyActive] = useState(false);
   const [active, setActive] = useState<RequestLog[]>([]);
   const [detail, setDetail] = useState<RequestLog | null>(null);
   const activeId = selected?.Live ? selected.ID : "";
@@ -96,7 +107,8 @@ export function App() {
     let receivedLiveEvent = false;
     api
       .getRequests(controller.signal)
-      .then((data) => {
+      .then(({ data, demo }) => {
+        setDemo(demo);
         if (!receivedLiveEvent) setRequests(dedupeRequests(data));
       })
       .catch((err) => {
@@ -127,6 +139,7 @@ export function App() {
   const filtered = useMemo(() => {
     const finished = new Set(requests.map((r) => r.ID));
     let out = [...active.filter((r) => !finished.has(r.ID)), ...requests];
+    if (onlyActive) out = out.filter((r) => r.Live);
     if (view === "errors") {
       out = out.filter(isErrorRequest);
     } else if (view === "slow") {
@@ -140,10 +153,14 @@ export function App() {
     }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      out = out.filter((r) => r.Path.toLowerCase().includes(q));
+      out = out.filter((r) =>
+        [r.Method, r.Path, String(r.StatusCode), r.ID].some((value) =>
+          value?.toLowerCase().includes(q),
+        ),
+      );
     }
     return out;
-  }, [active, requests, view, statusFilter, search]);
+  }, [active, requests, view, statusFilter, search, onlyActive]);
 
   const errorCount = useMemo(
     () => requests.filter(isErrorRequest).length,
@@ -163,7 +180,11 @@ export function App() {
     }
     if (
       !current &&
-      (!selected.Live || search || statusFilter.size || view !== "inbox")
+      (!selected.Live ||
+        search ||
+        statusFilter.size ||
+        view !== "inbox" ||
+        onlyActive)
     ) {
       setSelected(null);
     }
@@ -175,8 +196,41 @@ export function App() {
       (detail?.ID === selected.ID
         ? detail
         : active.find((r) => r.ID === selected.ID)) ||
-      null
+      selected
     : selected;
+
+  // The checkout demo advertises this endpoint explicitly. Never request an
+  // application route on mount or infer it from the visible scenario names.
+  const startStream = async () => {
+    if (!demo || streaming) return;
+    setStreaming(true);
+    setStreamError(false);
+    try {
+      const response = await fetch("/stream", {
+        redirect: "error",
+        cache: "no-store",
+      });
+      const id = response.headers.get("X-GoVisual-Request-ID");
+      if (!response.ok || !id) {
+        await response.body?.cancel();
+        throw new Error("Missing demo stream");
+      }
+      const [row] = await api.active(id);
+      if (!row) throw new Error("Stream finished");
+      setSearch("");
+      setOnlyActive(false);
+      setStatusFilter(new Set());
+      setActive((prev) => dedupeRequests([row, ...prev]));
+      setDetail(row);
+      setSelected(row);
+      navigate("inbox");
+      await response.text();
+    } catch {
+      setStreamError(true);
+    } finally {
+      setStreaming(false);
+    }
+  };
 
   const handleClearAll = async () => {
     try {
@@ -208,63 +262,78 @@ export function App() {
     });
   };
 
-  // The Inbox/Errors/Slow views share the three-pane layout. Analytics and
-  // Environment use the full content area (rail + page) instead.
+  // The request views share a list and a detail pane.
   const isListView = view === "inbox" || view === "errors" || view === "slow";
 
   return (
-    <div class="h-screen bg-zinc-50 text-zinc-950 flex overflow-hidden">
-      <RailNav
+    <div class="gv-app text-zinc-950">
+      <Navigation
         active={view}
-        onChange={(v) => {
-          setView(v);
-          history.replaceState(
-            null,
-            "",
-            v === "review" ? "#review" : location.pathname + location.search,
-          );
-        }}
+        onChange={navigate}
         errorCount={errorCount}
+        connected={live}
       />
-
-      {isListView ? (
-        <Fragment>
-          <RequestList
-            title={titleFor(view)}
-            subtitle={subtitleFor(view)}
-            requests={filtered}
-            selectedId={selected?.ID}
-            onSelect={setSelected}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            search={search}
-            onSearchChange={setSearch}
-            live={live}
-          />
-          <DetailPane
-            request={current}
-            onReplay={current?.Live ? undefined : setReplayRequest}
-            onCompareAdd={current?.Live ? undefined : handleCompareToggle}
-            comparePending={selected ? compareIds.includes(selected.ID) : false}
-          />
-        </Fragment>
-      ) : view === "review" ? (
-        <Review />
-      ) : view === "analytics" ? (
-        <Analytics
-          requests={requests}
-          onClearAll={handleClearAll}
-          onImport={handleImport}
-        />
-      ) : view === "agents" ? (
-        <AgentActivity />
-      ) : (
-        <EnvironmentView />
+      {streamError && (
+        <p class="gv-stream-error" role="alert">
+          Could not open the demo stream. Restart the demo and try again.
+        </p>
       )}
+      <div
+        class={
+          "gv-workspace" + (isListView && current ? " gv-show-detail" : "")
+        }
+      >
+        {isListView ? (
+          <Fragment>
+            <RequestList
+              title={titleFor(view)}
+              subtitle={subtitleFor(view)}
+              requests={filtered}
+              selectedId={selected?.ID}
+              onSelect={setSelected}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+              search={search}
+              onSearchChange={setSearch}
+              onlyActive={onlyActive}
+              onActiveChange={setOnlyActive}
+              demoStream={demo && view === "inbox" ? startStream : undefined}
+              streaming={streaming}
+              shortcutsEnabled={!showComparison && !replayRequest}
+            />
+            <DetailPane
+              request={current}
+              onBack={() => setSelected(null)}
+              count={filtered.length}
+              onFirst={() => setSelected(filtered[0] ?? null)}
+              onReplay={current?.Live ? undefined : setReplayRequest}
+              onCompareAdd={current?.Live ? undefined : handleCompareToggle}
+              comparePending={
+                selected ? compareIds.includes(selected.ID) : false
+              }
+            />
+          </Fragment>
+        ) : view === "review" ? (
+          <Review
+            demoStream={demo ? startStream : undefined}
+            streaming={streaming}
+          />
+        ) : view === "analytics" ? (
+          <Analytics
+            requests={requests}
+            onClearAll={handleClearAll}
+            onImport={handleImport}
+          />
+        ) : view === "agents" ? (
+          <AgentActivity demo={demo} />
+        ) : (
+          <EnvironmentView />
+        )}
+      </div>
 
       {/* Floating bar for batch compare. Only appears when 2+ items are checked. */}
       {isListView && compareIds.length >= 2 && (
-        <div class="fixed left-1/2 -translate-x-1/2 bottom-6 bg-zinc-900 text-white rounded-full shadow-xl px-5 py-2.5 flex items-center gap-4 text-sm z-40">
+        <div class="gv-compare fixed left-1/2 -translate-x-1/2 bottom-6 bg-zinc-900 text-white rounded-full shadow-xl px-5 py-2.5 flex items-center gap-4 text-sm z-40">
           <span class="font-medium">{compareIds.length} selected</span>
           <div class="w-px h-4 bg-white/20" />
           <button
@@ -352,13 +421,13 @@ function subtitleFor(v: View): string | undefined {
 function EnvironmentView() {
   return (
     <main class="flex-1 overflow-auto">
-      <header class="px-8 pt-6 pb-4">
+      <header class="px-4 sm:px-8 pt-6 pb-4">
         <h1 class="text-2xl font-semibold tracking-tight">Environment</h1>
         <p class="text-sm text-zinc-500 mt-1">
           Server runtime and explicitly allowlisted environment variables.
         </p>
       </header>
-      <div class="px-8 pb-8">
+      <div class="px-4 sm:px-8 pb-8">
         <EnvironmentInfo />
       </div>
     </main>

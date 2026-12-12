@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,5 +34,43 @@ func TestTemplate(t *testing.T) {
 	c, err := template(l, false)
 	if err != nil || c.Body != "" || c.Want.Status != 0 || c.Calls[0].URL != "https://example.org/x" || c.Calls[0].Body != "" {
 		t.Fatal(c, err)
+	}
+}
+
+func TestDemoStreamSelection(t *testing.T) {
+	h, err := demoHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewServer(h)
+	defer s.Close()
+	res, err := s.Client().Get(s.URL + "/__viz/api/requests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.Header.Get("X-GoVisual-Demo") != "checkout" {
+		t.Fatal("missing demo flag")
+	}
+	stream, err := s.Client().Get(s.URL + "/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+	id := stream.Header.Get("X-GoVisual-Request-ID")
+	var rows []store.RequestLog
+	if id == "" {
+		t.Fatal("missing stream ID")
+	}
+	active, err := s.Client().Get(s.URL + "/__viz/api/live?id=" + id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer active.Body.Close()
+	if err := json.NewDecoder(active.Body).Decode(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ID != id || rows[0].Path != "/stream" {
+		t.Fatal("stream request not available")
 	}
 }

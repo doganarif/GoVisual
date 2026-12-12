@@ -4,6 +4,10 @@ import {
   CheckCircle2,
   XCircle,
   Play,
+  Radio,
+  Pause,
+  X,
+  ChevronRight,
   Copy,
   Download,
   Terminal,
@@ -68,7 +72,9 @@ function headline(r: Run) {
     return `${r.writes} ${r.writes === 1 ? "write" : "writes"} recorded, ${r.want_writes} expected`;
   if (!r.pass) return label(r.problems[0]);
   if (r.calls.some((c) => c.effect === "reused"))
-    return "The retry reused the first write";
+    return r.writes === 1
+      ? "The retry reused the first write"
+      : "A retry reused an earlier write";
   if (!r.writes) return "No writes, as expected";
   return `${r.writes} ${r.writes === 1 ? "write" : "writes"} as expected`;
 }
@@ -79,19 +85,120 @@ function timelineLabel(a: Attempt) {
   return "Created";
 }
 
+function keyName(c: Attempt) {
+  return c.key ? "K" + c.key : "no key";
+}
+
+function firstChange(run: Run, other: Run) {
+  // Compare per-run key labels and observable effects, never the secret values.
+  for (let i = 0; i < Math.min(run.calls.length, other.calls.length); i++) {
+    const a = run.calls[i],
+      b = other.calls[i];
+    const call = "Call " + (i + 1);
+    if (a.host !== b.host || a.method !== b.method)
+      return call + " went to a different destination.";
+    if (a.key !== b.key)
+      return call + " used " + keyName(a) + " instead of " + keyName(b) + ".";
+    if (a.status !== b.status)
+      return (
+        call +
+        " returned " +
+        (a.status || "a timeout") +
+        " instead of " +
+        (b.status || "a timeout") +
+        "."
+      );
+    if (a.effect !== b.effect) return call + " had a different write effect.";
+  }
+  if (run.calls.length !== other.calls.length)
+    return "The number of outbound calls changed.";
+  if (run.writes !== other.writes) return "The number of writes changed.";
+  if (run.status !== other.status) return "The HTTP status changed.";
+  if (run.body_hash !== other.body_hash) return "The response body changed.";
+  if (run.pass !== other.pass || run.problems.join() !== other.problems.join())
+    return "The checks changed.";
+  return "Same response, call sequence and write count.";
+}
+
+function Comparison({ run, group }: { run: Run; group: Run[] }) {
+  const [reference, setReference] = useState("");
+  const others = group.filter((r) => r !== run && r.fixture === run.fixture);
+  const sameReply = (r: Run) =>
+    r.status === run.status && r.body_hash === run.body_hash;
+  const other =
+    others.find((r) => r.variant === reference) ||
+    others.find((r) => sameReply(r) && r.writes !== run.writes) ||
+    others.find((r) => r.pass !== run.pass) ||
+    others[0];
+  if (!other) return null;
+  const delta = firstChange(run, other);
+  return (
+    <div class="rv-summary">
+      <GitCompare size={16} />
+      <div>
+        <label>
+          Compared with
+          <select
+            aria-label="Compare handler with"
+            value={other.variant}
+            onChange={(e) => setReference(e.currentTarget.value)}
+          >
+            {others.map((r) => (
+              <option key={r.variant} value={r.variant}>
+                {label(r.variant)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span aria-live="polite">
+          {sameReply(other) && run.writes !== other.writes && (
+            <span>Same HTTP {run.status} and body. </span>
+          )}
+          <strong>{delta}</strong>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function Trace({ run }: { run: Run }) {
-  const total = Math.max(run.duration_ms, 1);
+  const total = Math.max(
+    run.duration_ms,
+    ...run.calls.map((c) => c.start_ms + c.duration_ms),
+  );
   const [cursor, seek] = useState(total);
+  const [playing, setPlaying] = useState(false);
+  const [inspect, setInspect] = useState(-1);
+  const call = run.calls[inspect];
+  // Animate only the saved observations. Playback never sends an HTTP request.
+  useEffect(() => {
+    if (!playing || !total) return;
+    const start = performance.now();
+    const from = cursor >= total ? 0 : cursor;
+    const duration = Math.max(3600, Math.min(12000, total));
+    let frame: number;
+    const step = (time: number) => {
+      const now = Math.min(
+        total,
+        from + Math.floor((Math.max(0, time - start) * total) / duration),
+      );
+      seek(now);
+      if (now < total) frame = requestAnimationFrame(step);
+      else setPlaying(false);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, total]);
   const count = run.calls.filter(
     (c) => c.start_ms <= cursor && c.effect === "created",
   ).length;
+  let writes = 0;
+  const percentage = (n: number) => (100 * n) / Math.max(1, total) + "%";
   return (
     <section class="rv-section">
       <div class="rv-heading">
         <h3>Execution trace</h3>
-        <span>
-          {cursor} / {total} ms
-        </span>
+        <span>{run.calls.length ? "Select a call for timing" : ""}</span>
       </div>
       {run.calls.length > 0 ? (
         <div class="rv-plot">
@@ -99,7 +206,7 @@ function Trace({ run }: { run: Run }) {
             <span>Outbound HTTP</span>
             <div>
               <span>0</span>
-              <span>{Math.floor(total / 2)} ms</span>
+              {total > 1 && <span>{Math.floor(total / 2)} ms</span>}
               <span>{total} ms</span>
             </div>
             <span>HTTP</span>
@@ -109,70 +216,124 @@ function Trace({ run }: { run: Run }) {
           {run.calls.map((c, i) => {
             const started = c.start_ms <= cursor,
               done = c.start_ms + c.duration_ms <= cursor;
-            const extra =
-              run.calls.slice(0, i + 1).filter((x) => x.effect === "created")
-                .length > run.want_writes;
+            if (c.effect === "created") writes++;
+            const extra = c.effect === "created" && writes > run.want_writes;
+            const elapsed = Math.min(
+              c.duration_ms,
+              Math.max(0, cursor - c.start_ms),
+            );
             return (
-              <div
+              <button
                 key={i}
                 class={"rv-grid rv-call" + (!started ? " rv-waiting" : "")}
+                aria-expanded={inspect === i}
+                title={"Inspect call " + (i + 1)}
+                onClick={() => {
+                  setPlaying(false);
+                  setInspect(inspect === i ? -1 : i);
+                  seek(total);
+                }}
               >
-                <div class="rv-target">
+                <span class="rv-target">
                   <small>{i + 1}</small>
                   <span>
                     {c.method} {c.host}
                   </span>
-                </div>
-                <div class="rv-track">
-                  <div
-                    class="rv-bar"
-                    style={{
-                      left: (c.start_ms / total) * 100 + "%",
-                      width:
-                        (Math.min(
-                          c.duration_ms,
-                          Math.max(0, cursor - c.start_ms),
-                        ) /
-                          total) *
-                          100 +
-                        "%",
-                      background:
-                        !c.status || c.status >= 400
-                          ? "var(--rv-amber)"
-                          : "var(--rv-green)",
-                    }}
-                  />
-                  <div
+                </span>
+                <span class="rv-track">
+                  {started && (
+                    <span
+                      class="rv-bar"
+                      style={{
+                        left:
+                          "min(" +
+                          percentage(c.start_ms) +
+                          ", calc(100% - 3px))",
+                        width: percentage(elapsed),
+                        background:
+                          !c.status || c.status >= 400
+                            ? "var(--rv-amber)"
+                            : "var(--rv-green)",
+                      }}
+                    />
+                  )}
+                  <span
                     class="rv-cursor"
-                    style={{ left: (cursor / total) * 100 + "%" }}
+                    style={{ left: percentage(cursor) }}
                   />
-                </div>
-                <code>
+                </span>
+                <code
+                  class={
+                    !done
+                      ? ""
+                      : !c.status || c.status >= 400
+                        ? "rv-warn"
+                        : "rv-ok"
+                  }
+                >
                   {done ? c.status || "Timeout" : started ? "…" : "—"}
                 </code>
                 <code>{started && c.key ? "K" + c.key : "—"}</code>
                 <span
                   class={
-                    c.effect === "created" && extra
-                      ? "rv-bad"
-                      : c.effect === "reused"
-                        ? "rv-ok"
-                        : ""
+                    extra ? "rv-bad" : c.effect === "reused" ? "rv-ok" : ""
                   }
                 >
                   {!started ? "—" : timelineLabel(c)}
                 </span>
-              </div>
+              </button>
             );
           })}
+          {call && (
+            <div class="rv-call-detail">
+              <strong>Call {inspect + 1}</strong>
+              <span>Start {call.start_ms} ms</span>
+              <span>Duration {call.duration_ms} ms</span>
+              <span>End {call.start_ms + call.duration_ms} ms</span>
+              <span>
+                {call.key
+                  ? "Idempotency key K" + call.key
+                  : "No idempotency key"}
+              </span>
+              <button
+                aria-label="Close call details"
+                onClick={() => setInspect(-1)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
           <div class="rv-seek">
+            <button
+              aria-label={playing ? "Pause trace" : "Play trace"}
+              title={playing ? "Pause trace" : "Play recorded trace"}
+              disabled={total === 0}
+              onClick={() => {
+                setInspect(-1);
+                setPlaying(!playing);
+              }}
+            >
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+            </button>
             <input
               aria-label="Trace time in milliseconds"
               type="range"
               min="0"
               max={total}
+              disabled={!total}
               value={cursor}
-              onInput={(e) => seek(Number(e.currentTarget.value))}
+              style={{ "--rv-progress": percentage(cursor) }}
+              aria-valuetext={
+                cursor +
+                " milliseconds, " +
+                count +
+                (count === 1 ? " write" : " writes")
+              }
+              onInput={(e) => {
+                setPlaying(false);
+                setInspect(-1);
+                seek(Number(e.currentTarget.value));
+              }}
             />
             <span>
               {count} {count === 1 ? "write" : "writes"} at {cursor} ms
@@ -186,9 +347,16 @@ function Trace({ run }: { run: Run }) {
   );
 }
 
-export function Review() {
+export function Review({
+  demoStream,
+  streaming,
+}: {
+  demoStream?: () => void;
+  streaming: boolean;
+}) {
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState("");
+  const [unconfigured, setUnconfigured] = useState(false);
   const [busy, setBusy] = useState(true);
   const [scenario, setCase] = useState("");
   const [variant, setVariant] = useState("");
@@ -199,6 +367,8 @@ export function Review() {
   const load = async (run: boolean, signal?: AbortSignal) => {
     setBusy(true);
     setError("");
+    setUnconfigured(false);
+    setCopied(false);
     setHandoff(false);
     try {
       const result = await api.review<Report>(
@@ -207,6 +377,7 @@ export function Review() {
       );
       if (signal?.aborted) return;
       setReport(result);
+      setFault(result.fault || "");
       const runs = result.runs || [];
       if (runs.length) {
         const choices = variantsOf(runs);
@@ -216,12 +387,15 @@ export function Review() {
       increment((x) => x + 1);
     } catch (e) {
       if (signal?.aborted) return;
+      if (e instanceof ApiError && e.status === 404) {
+        setUnconfigured(true);
+        setReport(undefined);
+        return;
+      }
       setError(
-        e instanceof ApiError && e.status === 404
-          ? "No suite registered. Pass govisual.WithReview(suite) to a local handler or run govisual demo."
-          : e instanceof ApiError && e.status === 409
-            ? "Another run is in progress. Try again shortly."
-            : "Could not load the review. Check the server and fixture definitions.",
+        e instanceof ApiError && e.status === 409
+          ? "Another run is in progress. Try again shortly."
+          : "Could not load the review. Check the server and fixture definitions.",
       );
     } finally {
       if (!signal?.aborted) setBusy(false);
@@ -232,6 +406,29 @@ export function Review() {
     load(false, c.signal);
     return () => c.abort();
   }, []);
+  if (unconfigured)
+    return (
+      <main class="rv rv-empty">
+        <div>
+          <GitCompare size={26} />
+          <h1>Review a Go handler</h1>
+          <p>
+            This server has no local review suite. Register one with{" "}
+            <code>govisual.WithReview(suite)</code> or try the checkout example
+            in a separate terminal.
+          </p>
+          <pre>govisual demo</pre>
+          <a
+            href="https://github.com/doganarif/GoVisual/blob/main/docs/behavior-review.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Read the setup guide <ArrowRight size={15} />
+          </a>
+          <button onClick={() => load(false)}>Check again</button>
+        </div>
+      </main>
+    );
   const runs = report?.runs || [];
   const list = runs.filter((r) => r.variant === variant);
   const group = runs.filter((r) => r.case === scenario);
@@ -244,6 +441,8 @@ export function Review() {
       JSON.stringify(
         {
           case: selected.case,
+          environment: demoStream ? "offline checkout example" : "local suite",
+          exploratory: Boolean(report?.fault),
           variant: selected.variant,
           fault: report?.fault || null,
           fixture: selected.fixture,
@@ -271,18 +470,22 @@ export function Review() {
   return (
     <main class="rv">
       <aside class="rv-cases">
-        <h1>
-          <GitCompare size={18} />
-          Behavior review
-        </h1>
         <div class="rv-heading">
-          <h3>Scenarios</h3>
+          <h1>Scenarios</h1>
           {list.length > 0 && (
             <span>
-              {passCount} of {list.length} passed
+              {passCount} of {list.length}{" "}
+              {report?.fault ? "matched" : "passed"}
             </span>
           )}
         </div>
+        {list.length > 0 && (
+          <div class="rv-meter" aria-hidden="true">
+            {list.map((r) => (
+              <i key={r.case} class={r.pass ? "rv-ok" : "rv-bad"} />
+            ))}
+          </div>
+        )}
         <nav aria-label="Scenarios">
           {list.map((r) => (
             <button
@@ -291,7 +494,16 @@ export function Review() {
               aria-pressed={r.case === scenario}
             >
               <State pass={r.pass} />
-              {label(r.case)}
+              <span>
+                {label(r.case)}
+                <small>
+                  HTTP {r.status} · {r.writes}{" "}
+                  {r.writes === 1 ? "write" : "writes"}
+                </small>
+              </span>
+              {r.case === scenario && (
+                <ChevronRight class="rv-chevron" size={16} />
+              )}
             </button>
           ))}
         </nav>
@@ -316,12 +528,22 @@ export function Review() {
             <Play size={14} />
             {busy ? "Running…" : fault ? "Run experiment" : "Run suite"}
           </button>
+          <p>Change the first reply to see how each handler responds.</p>
         </div>
+        {demoStream && (
+          <div class="rv-stream-demo">
+            <button onClick={demoStream} disabled={streaming}>
+              <Radio size={16} /> {streaming ? "Streaming…" : "Try live stream"}{" "}
+              <ArrowRight size={14} />
+            </button>
+            <p>Watch a local SSE request arrive in the inbox.</p>
+          </div>
+        )}
       </aside>
       <div class="rv-content" aria-busy={busy}>
         {error && (
           <p role="alert" class="rv-bad">
-            {error}
+            {error} {selected && "Showing the previous run."}
           </p>
         )}
         {!error && !selected && (
@@ -335,7 +557,8 @@ export function Review() {
           <div class="rv-inner">
             <header>
               <h2>
-                <code>{selected.method}</code> {selected.path}
+                <code>{selected.method}</code> <span>{selected.path}</span>{" "}
+                <ChevronRight size={16} /> <span>{label(selected.case)}</span>
               </h2>
               <div class="rv-actions">
                 <button
@@ -383,6 +606,10 @@ export function Review() {
                   aria-label="Agent brief"
                   value={brief}
                 />
+                <p>
+                  Review before sharing. The brief includes fixture names and
+                  call outcomes, with raw keys and bodies omitted.
+                </p>
               </div>
             )}
             <div class="rv-tabs" role="group" aria-label="Handler version">
@@ -423,7 +650,15 @@ export function Review() {
                 </p>
               )}
             </div>
-            <Trace key={serial + variant + "/" + scenario} run={selected} />
+            <Comparison
+              key={variant + "/" + scenario}
+              run={selected}
+              group={group}
+            />
+            <Trace
+              key={serial + ":" + variant + "/" + scenario}
+              run={selected}
+            />
             <section class="rv-section">
               <div class="rv-heading">
                 <h3>Behavior diff</h3>
@@ -435,7 +670,7 @@ export function Review() {
                     <tr>
                       <th>Handler</th>
                       <th>Status</th>
-                      <th>Body hash</th>
+                      <th class="rv-hash">Body hash</th>
                       <th>Calls</th>
                       <th>Writes</th>
                       <th>Checks</th>
@@ -448,7 +683,10 @@ export function Review() {
                         class={r.variant === variant ? "rv-current" : ""}
                       >
                         <td>
-                          <button onClick={() => choose(r.variant, scenario)}>
+                          <button
+                            aria-label={"Show " + label(r.variant)}
+                            onClick={() => choose(r.variant, scenario)}
+                          >
                             {label(r.variant)}
                             {r.variant === variant && <ArrowRight size={14} />}
                           </button>
@@ -456,14 +694,21 @@ export function Review() {
                         <td class={r.status !== r.want_status ? "rv-bad" : ""}>
                           {r.status}
                         </td>
-                        <td>{r.body_hash.slice(0, 8)}</td>
+                        <td class="rv-hash" title={r.body_hash}>
+                          {r.body_hash.slice(0, 8)}
+                        </td>
                         <td>{r.calls.length}</td>
                         <td class={r.writes !== r.want_writes ? "rv-bad" : ""}>
                           {r.writes}
                         </td>
                         <td>
                           <span class={r.pass ? "rv-ok" : "rv-bad"}>
-                            {r.pass ? "Passed" : "Failed"}
+                            <State pass={r.pass} />
+                            {r.pass
+                              ? report.fault
+                                ? "Matched"
+                                : "Passed"
+                              : "Failed"}
                           </span>
                         </td>
                       </tr>

@@ -2,24 +2,23 @@ import { h } from "preact";
 import { useState, useMemo } from "preact/hooks";
 import { api, ApiError, RequestLog } from "@/lib/api";
 
-export function Stack({ id }: { id: string }) {
-  const [text, set] = useState("");
+import { Layers, Radio, Check, Bot } from "lucide-preact";
+
+type StackSample = Awaited<ReturnType<typeof api.stacks>>;
+
+export function Stack({ id, available }: { id: string; available: boolean }) {
+  const [frames, setFrames] = useState<StackSample>([]);
+  const [message, setMessage] = useState("");
   const [loading, busy] = useState(false);
   const sample = async () => {
     busy(true);
+    setMessage("");
     try {
-      const frames = await api.stacks(id);
-      set(
-        frames
-          .map((stack) =>
-            stack
-              .map((f) => f.file + ":" + f.line + "   " + f.function)
-              .join("\n"),
-          )
-          .join("\n\n") || "No matching goroutine in this sample.",
-      );
+      const result = await api.stacks(id);
+      setFrames(result);
+      if (!result.length) setMessage("No matching goroutine in this sample.");
     } catch (e) {
-      set(
+      setMessage(
         e instanceof ApiError && e.status === 429
           ? "Wait one second between samples."
           : "Sample unavailable. The request may have finished.",
@@ -28,20 +27,45 @@ export function Stack({ id }: { id: string }) {
       busy(false);
     }
   };
+  if (!available && !frames.length && !message) return null;
   return (
-    <div class="border border-zinc-200 p-4 rounded-lg">
-      <button
-        class="text-xs bg-zinc-900 text-white px-3 py-2 rounded"
-        onClick={sample}
-        disabled={loading}
-      >
-        {loading ? "Sampling…" : "Sample goroutines"}
-      </button>
-      <span class="ml-3 text-xs text-zinc-500">
-        Includes goroutines that inherited this request’s label.
-      </span>
-      {text && <pre class="mt-4 text-xs overflow-auto max-h-56">{text}</pre>}
-    </div>
+    <section class="gv-stack">
+      <div>
+        {available ? (
+          <button onClick={sample} disabled={loading}>
+            <Layers size={15} /> {loading ? "Sampling…" : "Sample goroutines"}
+          </button>
+        ) : (
+          <h3>
+            <Layers size={16} /> Last stack sample
+          </h3>
+        )}
+        <span>
+          {available
+            ? "Includes goroutines that inherited this request’s label."
+            : "Captured before the handler returned."}
+        </span>
+      </div>
+      {message && <p role="status">{message}</p>}
+      {frames.map((stack, i) => (
+        <details key={i} open={i === 0}>
+          <summary>
+            Goroutine {i + 1} · {stack.length}{" "}
+            {stack.length === 1 ? "frame" : "frames"}
+          </summary>
+          <div class="gv-frames">
+            {stack.map((frame, index) => (
+              <div key={index}>
+                <span>
+                  {frame.file}:{frame.line}
+                </span>
+                <code>{frame.function}</code>
+              </div>
+            ))}
+          </div>
+        </details>
+      ))}
+    </section>
   );
 }
 
@@ -70,10 +94,8 @@ export function Brief({ request: r }: { request: RequestLog }) {
     }
   };
   return (
-    <button
-      class="text-xs bg-zinc-900 text-white rounded-md px-2.5 py-1.5"
-      onClick={copy}
-    >
+    <button class="gv-brief-button" onClick={copy}>
+      {state ? <Check size={15} /> : <Bot size={15} />}
       {state || "Copy for agent"}
     </button>
   );
@@ -130,13 +152,17 @@ export function Stream({ request: r }: { request: RequestLog }) {
   }, [r.ResponseBody, isSSE]);
   if (!stream) return null;
   return (
-    <section class="p-4 border border-zinc-200 rounded-lg space-y-3">
-      <h3 class="font-medium text-sm">
-        Event stream · {stream.count} events {stream.model}{" "}
-        {stream.limited ? "· first 2,000 records" : ""}
+    <section class="gv-stream">
+      <h3>
+        <Radio size={16} /> Event stream
+        <span>
+          {stream.count} {stream.count === 1 ? "event" : "events"}{" "}
+          {stream.model} {stream.limited ? "· first 2,000 records" : ""}
+        </span>
       </h3>
       <div class="text-sm break-words max-h-48 overflow-auto whitespace-pre-wrap">
         {stream.text}
+        {r.Live && <i aria-hidden="true" />}
       </div>
       {stream.tools.length > 0 && (
         <div class="font-mono text-xs break-all">

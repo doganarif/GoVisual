@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -274,9 +275,24 @@ func serve(addr string, out io.Writer) error {
 		return err
 	}
 	defer ln.Close()
+	app, err := demoHandler()
+	if err != nil {
+		return err
+	}
+	server := http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
+	fmt.Fprintf(out, "Open http://%s/__viz/#review\n", ln.Addr())
+	return server.Serve(ln)
+}
+
+func demoHandler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		// Select the exact stream started by this tab even with concurrent demos.
+		if id, ok := pprof.Label(r.Context(), "govisual.request"); ok {
+			w.Header().Set("X-GoVisual-Request-ID", id)
+		}
 		for i, token := range strings.Fields("This is an offline stream of synthetic tokens from a local Go handler.") {
 			fmt.Fprintf(w, "id: %d\ndata: %s\n\n", i, token)
 			if http.NewResponseController(w).Flush() != nil {
@@ -292,9 +308,14 @@ func serve(addr string, out io.Writer) error {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/__viz/#review", 302) })
 	suite := checkout.Suite()
 	if _, err := suite.Run(context.Background(), review.Query{}); err != nil {
-		return err
+		return nil, err
 	}
-	server := http.Server{Handler: gv.Wrap(mux, gv.WithReview(suite), gv.WithProfiling(true), gv.WithProfileType(gv.ProfileGoroutine), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true)), ReadHeaderTimeout: 5 * time.Second}
-	fmt.Fprintf(out, "Open http://%s/__viz/#review\n", ln.Addr())
-	return server.Serve(ln)
+	app := gv.Wrap(mux, gv.WithReview(suite), gv.WithProfiling(true), gv.WithProfileType(gv.ProfileGoroutine), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only the built-in demo can offer the synthetic traffic button.
+		if r.URL.Path == "/__viz/api/requests" {
+			w.Header().Set("X-GoVisual-Demo", "checkout")
+		}
+		app.ServeHTTP(w, r)
+	}), nil
 }

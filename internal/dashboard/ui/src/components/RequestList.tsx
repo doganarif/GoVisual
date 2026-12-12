@@ -1,5 +1,6 @@
 import { h, Fragment } from "preact";
-import { useMemo } from "preact/hooks";
+import { useMemo, useRef, useLayoutEffect } from "preact/hooks";
+import { Search, X, Radio, Check, Inbox } from "lucide-preact";
 import { RequestLog } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,11 @@ interface RequestListProps {
   onStatusFilterChange: (next: Set<"2xx" | "3xx" | "4xx" | "5xx">) => void;
   search: string;
   onSearchChange: (q: string) => void;
-  live?: boolean;
+  onlyActive: boolean;
+  onActiveChange: (value: boolean) => void;
+  shortcutsEnabled: boolean;
+  demoStream?: () => void;
+  streaming: boolean;
 }
 
 const methodColor: Record<string, string> = {
@@ -60,7 +65,11 @@ export function RequestList({
   onStatusFilterChange,
   search,
   onSearchChange,
-  live,
+  onlyActive,
+  onActiveChange,
+  shortcutsEnabled,
+  demoStream,
+  streaming,
 }: RequestListProps) {
   // Pre-group rows by their HH:MM bucket. useMemo so we don't re-bucket on
   // every render — relevant when the list is long and SSE ticks frequently.
@@ -69,7 +78,7 @@ export function RequestList({
     let last = "";
     for (const r of requests) {
       const b = bucket(r.Timestamp);
-      if (b !== last) {
+      if (!out.length || b !== last) {
         out.push({ label: b, items: [r] });
         last = b;
       } else {
@@ -86,120 +95,193 @@ export function RequestList({
     onStatusFilterChange(next);
   };
 
-  return (
-    <aside class="w-[340px] border-r border-zinc-200 bg-white flex flex-col shrink-0">
-      <div class="px-4 py-3 border-b border-zinc-200">
-        <div class="flex items-center justify-between mb-2">
-          <h2 class="text-sm font-semibold tracking-tight">{title}</h2>
-          <span class="text-[11px] text-zinc-500 font-mono">{requests.length}</span>
-        </div>
-        {subtitle && (
-          <p class="text-[11px] text-zinc-500 mb-2 -mt-1">{subtitle}</p>
-        )}
-        <input
-          value={search}
-          onInput={(e) => onSearchChange((e.target as HTMLInputElement).value)}
-          placeholder="Filter by path..."
-          class="w-full text-sm px-2.5 py-1.5 bg-zinc-50 border border-zinc-200 rounded-md focus:outline-none focus:ring-2 focus:ring-zinc-900/10 placeholder:text-zinc-400"
-        />
-        <div class="flex items-center gap-1.5 flex-wrap mt-2">
-          {(["2xx", "3xx", "4xx", "5xx"] as const).map((k) => {
-            const on = statusFilter.has(k);
-            const cls =
-              k === "2xx"
-                ? "bg-emerald-50 text-emerald-700 ring-emerald-600/10"
-                : k === "3xx"
-                ? "bg-amber-50 text-amber-700 ring-amber-600/10"
-                : k === "4xx"
-                ? "bg-orange-50 text-orange-700 ring-orange-600/10"
-                : "bg-red-50 text-red-700 ring-red-600/10";
-            return (
-              <button
-                key={k}
-                onClick={() => toggle(k)}
-                class={cn(
-                  "text-[11px] px-2 py-0.5 rounded-full ring-1",
-                  on ? cls : "bg-zinc-50 text-zinc-500 ring-zinc-200"
-                )}
-              >
-                {k}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+  const query = useRef<HTMLInputElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
+  const filtering = search || statusFilter.size > 0 || onlyActive;
+  const clear = () => {
+    onSearchChange("");
+    onStatusFilterChange(new Set());
+    onActiveChange(false);
+    query.current?.focus();
+  };
 
-      <div class="flex-1 overflow-auto">
-        {groups.length === 0 ? (
-          <div class="px-4 py-10 text-center text-xs text-zinc-500">
-            No matching requests yet.
+  useLayoutEffect(() => {
+    if (!shortcutsEnabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.defaultPrevented ||
+        e.isComposing
+      )
+        return;
+      const target = e.target as HTMLElement;
+      if (
+        target.closest(
+          "input,textarea,select,[contenteditable=true],[role=dialog],.gv-expanded",
+        )
+      )
+        return;
+      if (e.key === "/" && query.current?.getClientRects().length) {
+        e.preventDefault();
+        query.current.focus();
+        query.current.select();
+        return;
+      }
+      if (!requests.length || !["j", "k"].includes(e.key)) return;
+      const current = requests.findIndex((r) => r.ID === selectedId);
+      const next =
+        current < 0
+          ? 0
+          : Math.max(
+              0,
+              Math.min(requests.length - 1, current + (e.key === "j" ? 1 : -1)),
+            );
+      e.preventDefault();
+      onSelect(requests[next]);
+      rows.current
+        ?.querySelectorAll("button")
+        [next]?.scrollIntoView({ block: "nearest" });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [requests, selectedId, shortcutsEnabled, onSelect]);
+
+  return (
+    <aside class="gv-list" aria-label="Requests">
+      <header>
+        <div class="gv-list-title">
+          <h1>{title}</h1>
+          <span>
+            {requests.length} {requests.length === 1 ? "request" : "requests"}
+          </span>
+        </div>
+        {subtitle && <p>{subtitle}</p>}
+        <div class="gv-filter">
+          <Search size={16} aria-hidden="true" />
+          <input
+            ref={query}
+            aria-label="Filter requests"
+            aria-keyshortcuts="/"
+            value={search}
+            onInput={(e) => onSearchChange(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                onSearchChange("");
+                e.currentTarget.blur();
+              }
+              if (e.key === "Enter" && requests[0]) {
+                e.currentTarget.blur();
+                onSelect(requests[0]);
+              }
+            }}
+            placeholder="Path, method, status or ID"
+          />
+          {search ? (
+            <button
+              aria-label="Clear search"
+              onClick={() => {
+                onSearchChange("");
+                query.current?.focus();
+              }}
+            >
+              <X size={15} />
+            </button>
+          ) : (
+            <kbd>/</kbd>
+          )}
+        </div>
+        <div class="gv-filters" role="group" aria-label="Filter requests">
+          {(["2xx", "3xx", "4xx", "5xx"] as const).map((k) => (
+            <button
+              key={k}
+              aria-pressed={statusFilter.has(k)}
+              onClick={() => toggle(k)}
+            >
+              {k}
+            </button>
+          ))}
+          <button
+            aria-pressed={onlyActive}
+            onClick={() => onActiveChange(!onlyActive)}
+            title="Only show requests in progress"
+          >
+            <Radio size={14} /> Active
+          </button>
+        </div>
+      </header>
+      <div class="gv-rows" ref={rows}>
+        {!groups.length ? (
+          <div class="gv-no-rows">
+            {filtering ? (
+              <Search size={21} />
+            ) : title === "Errors" ? (
+              <Check size={21} />
+            ) : (
+              <Inbox size={21} />
+            )}
+            <strong>
+              {filtering
+                ? "No matching requests"
+                : title === "Inbox"
+                  ? "Waiting for requests"
+                  : title === "Slow"
+                    ? "No slow requests"
+                    : "No errors captured"}
+            </strong>
+            {filtering ? (
+              <button onClick={clear}>Clear filters</button>
+            ) : (
+              title === "Inbox" && (
+                <p>Send a request to your Go app to see it here.</p>
+              )
+            )}
           </div>
         ) : (
-          groups.map((g) => (
-            <Fragment key={g.label}>
-              <div class="px-4 py-1.5 text-[10px] uppercase tracking-wide text-zinc-500 bg-zinc-50/50 sticky top-0">
-                {g.label}
-              </div>
-              {g.items.map((r) => {
-                const isActive = r.ID === selectedId;
-                return (
-                  <button
-                    key={r.ID}
-                    onClick={() => onSelect(r)}
-                    class={cn(
-                      "w-full text-left px-4 py-2.5 border-b border-zinc-100",
-                      isActive
-                        ? "bg-zinc-50 border-l-2 border-l-zinc-900"
-                        : "hover:bg-zinc-50 border-l-2 border-l-transparent"
-                    )}
-                  >
-                    <div class="flex items-center justify-between mb-0.5">
-                      <span class="flex items-center gap-2 min-w-0">
-                        <span
-                          class={cn(
-                            "text-[10px] font-semibold shrink-0",
-                            methodColor[r.Method] || "text-zinc-700"
-                          )}
-                        >
-                          {r.Method}
-                        </span>
-                        <span class="text-[10px] text-zinc-400">·</span>
-                        <span
-                          class={cn(
-                            "text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0",
-                            statusPillClass(r.StatusCode)
-                          )}
-                        >
-                          {r.Live?"In progress":r.StatusCode}
-                        </span>
-                      </span>
-                      <span class="text-[11px] text-zinc-500 font-mono">
-                        {formatDuration(r.Duration)}
-                      </span>
-                    </div>
-                    <div class="text-sm font-mono truncate text-zinc-900">
-                      {r.Path}
-                    </div>
-                  </button>
-                );
-              })}
+          groups.map((g, i) => (
+            <Fragment key={g.label + i}>
+              <div class="gv-bucket">{g.label}</div>
+              {g.items.map((r) => (
+                <button
+                  class="gv-row"
+                  key={r.ID}
+                  onClick={() => onSelect(r)}
+                  aria-pressed={r.ID === selectedId}
+                >
+                  <span class="gv-row-top">
+                    <b class={methodColor[r.Method] || "text-zinc-700"}>
+                      {r.Method}
+                    </b>
+                    <span class={cn("gv-code", statusPillClass(r.StatusCode))}>
+                      {r.Live ? "In progress" : r.StatusCode}
+                    </span>
+                    <time>{formatDuration(r.Duration)}</time>
+                  </span>
+                  <span class="gv-path" title={r.Path}>
+                    {r.Path}
+                  </span>
+                </button>
+              ))}
             </Fragment>
           ))
         )}
       </div>
-
-      <div class="border-t border-zinc-200 px-3 py-2 text-[11px] text-zinc-500 flex items-center justify-between">
-        <span>{requests.length} requests</span>
-        <span class="flex items-center gap-1.5">
-          <span
-            class={cn(
-              "w-1.5 h-1.5 rounded-full",
-              live ? "bg-emerald-500 animate-pulse" : "bg-zinc-300"
-            )}
-          />
-          {live ? "Live" : "Idle"}
+      {demoStream && (
+        <button class="gv-try" onClick={demoStream} disabled={streaming}>
+          <Radio size={16} /> {streaming ? "Streaming…" : "Try live stream"}
+        </button>
+      )}
+      <footer>
+        <span>
+          <kbd>J</kbd>
+          <kbd>K</kbd> Navigate
         </span>
-      </div>
+        <span>
+          <kbd>/</kbd> Filter
+        </span>
+      </footer>
     </aside>
   );
 }
