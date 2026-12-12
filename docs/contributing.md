@@ -22,7 +22,7 @@ Use a short semantic branch name such as `fix/replay-validation`, `feat/request-
 
 ## Run the tests
 
-Test the core v2 module:
+Test the core v3 module:
 
 ```bash
 go test ./...

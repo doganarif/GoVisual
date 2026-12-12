@@ -1,5 +1,19 @@
 # API Reference
 
+## Runtime review
+
+`WithReview(suite *review.Suite) Option` registers a [local suite](behavior-review.md). `WithStackSampling(enabled bool) Option` enables on-demand sampling. Both require a loopback-only dashboard.
+
+All endpoints below are relative to the configured dashboard path. POST requests require JSON.
+
+| Endpoint | Result |
+| --- | --- |
+| GET `api/live` | Active request metadata |
+| GET `api/live?id=ID` | A snapshot with available captured bodies, headers, logs and profiling data |
+| POST `api/stack?id=ID` | Send `{}` for a goroutine sample, limited to once per second per dashboard |
+| GET `api/review` | Latest full review, without executing application code |
+| POST `api/review` | Run registered cases. Send `{}` or filter with `case`, `variant` and optional `fault` |
+
 ## Core
 
 ### `Wrap`

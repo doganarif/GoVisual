@@ -19,6 +19,8 @@ handler := govisual.Wrap(
 | Option | Description | Default | Example |
 | --- | --- | --- | --- |
 | `WithMaxRequests(int)` | Capacity of the default in-memory store. Ignored when a custom store is set via `WithStore`. | 100 | `govisual.WithMaxRequests(500)` |
+| `WithStackSampling(bool)` | Permit on-demand, request-labelled goroutine samples on loopback | false | `govisual.WithStackSampling(true)` |
+| `WithReview(*review.Suite)` | Register isolated scenarios on loopback | nil | `govisual.WithReview(suite)` |
 | `WithDashboardPath(string)` | URL path for the dashboard | `/__viz` | `govisual.WithDashboardPath("/__debug")` |
 | `WithRequestBodyLogging(bool)` | Capture request bodies | false | `govisual.WithRequestBodyLogging(true)` |
 | `WithResponseBodyLogging(bool)` | Capture response bodies | false | `govisual.WithResponseBodyLogging(true)` |

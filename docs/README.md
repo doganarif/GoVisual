@@ -12,6 +12,10 @@ Welcome to the GoVisual documentation. This documentation provides comprehensive
 
 ### Features
 
+- [Behavior review and CLI](behavior-review.md)
+- [Runtime capture adapters](runtime.md)
+- [Migrating to v3](migration-v3.md)
+
 - [Dashboard](dashboard.md)
 - [Request Logging](request-logging.md)
 - [Middleware Tracing](middleware-tracing.md)

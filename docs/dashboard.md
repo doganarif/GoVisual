@@ -1,6 +1,6 @@
 # GoVisual Dashboard
 
-The embedded dashboard is a live view of requests captured by GoVisual v2. It is served by the same handler as your application and does not require a separate process.
+The embedded dashboard is a live view of requests captured by GoVisual v3. It is served by the same handler as your application and does not require a separate process.
 
 ![GoVisual Dashboard](dashboard.png)
 
