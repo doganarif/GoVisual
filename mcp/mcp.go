@@ -14,6 +14,7 @@ package mcp
 
 import (
 	"errors"
+	"github.com/doganarif/govisual/v3/review"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,6 +26,7 @@ import (
 )
 
 type config struct {
+	suite       *review.Suite
 	baseURL     string
 	allowRemote bool
 	token       string
@@ -101,6 +103,7 @@ func Handler(st store.Store, opts ...Option) http.Handler {
 
 func newServer(st store.Store, cfg *config) *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "govisual", Version: "3.0.0-rc.1"}, nil)
+	registerReview(srv, cfg)
 	registerReadTools(srv, st, cfg)
 	registerReplayTools(srv, st, cfg)
 	registerActionTools(srv, st, cfg)

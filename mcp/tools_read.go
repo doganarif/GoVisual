@@ -177,6 +177,11 @@ func boundedHTTPCalls(entries []store.HTTPCall) []store.HTTPCall {
 	for i := range out {
 		out[i].Method = truncateField(out[i].Method, maxHeaderBytes)
 		out[i].URL = truncateField(out[i].URL, maxHeaderBytes)
+		// Keep detailed outbound payloads in the local dashboard only.
+		out[i].RequestHeaders = nil
+		out[i].ResponseHeaders = nil
+		out[i].RequestBody = nil
+		out[i].ResponseBody = nil
 	}
 	return out
 }

@@ -54,6 +54,8 @@ func WrapWithProfilingLimitsAndErrorHandler(handler http.Handler, st store.Store
 		})
 
 		ctx, collector := WithLogCollector(r.Context())
+		active := begin(pathMatcher, reqLog, collector)
+		defer active.end(reqLog.ID)
 		ctx = WithTracer(ctx, tracer)
 		// Register the tracer as a TracerSink so the profiler forwards SQL/HTTP
 		// events into the tracer's child traces.
@@ -157,7 +159,7 @@ func WrapWithProfilingLimitsAndErrorHandler(handler http.Handler, st store.Store
 			}
 		}()
 
-		handler.ServeHTTP(wrapResponseWriter(resWriter), r)
+		active.serve(handler, resWriter, r, reqLog)
 		finish(nil)
 	})
 }

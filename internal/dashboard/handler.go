@@ -5,6 +5,8 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/review"
 	"io"
 	"io/fs"
 	"net"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/doganarif/govisual/v3/internal/profiling"
@@ -27,6 +30,8 @@ var staticFiles embed.FS
 // disabled because they are SSRF / information-disclosure primitives when the
 // dashboard is reachable by an attacker.
 type HandlerOptions struct {
+	Active *middleware.Active
+	Review *review.Suite
 	// EnableReplay opens POST /api/replay.
 	EnableReplay bool
 	// ReplayBaseURL pins replay traffic to an application URL. When empty, a
@@ -57,6 +62,7 @@ const (
 
 // Handler is the HTTP handler for the dashboard
 type Handler struct {
+	reviewLock  sync.Mutex
 	store       store.Store
 	profiler    *profiling.Profiler
 	staticFS    fs.FS
@@ -86,6 +92,8 @@ func NewHandler(store store.Store, profiler *profiling.Profiler, opts HandlerOpt
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		switch r.URL.Path {
+		case "/api/live", "/api/stack", "/api/review":
+			h.handleRuntime(w, r)
 		case "/api/requests":
 			h.handleAPIRequests(w, r)
 		case "/api/events":

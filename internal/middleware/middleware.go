@@ -348,6 +348,8 @@ func WrapWithLimitsAndErrorHandler(handler http.Handler, st store.Store, logRequ
 
 		// Collect slog output emitted with this request's context.
 		ctx, collector := WithLogCollector(r.Context())
+		active := begin(pathMatcher, reqLog, collector)
+		defer active.end(reqLog.ID)
 		r = r.WithContext(ctx)
 
 		var requestBodyErr error
@@ -425,7 +427,7 @@ func WrapWithLimitsAndErrorHandler(handler http.Handler, st store.Store, logRequ
 			}
 		}()
 
-		handler.ServeHTTP(wrapResponseWriter(resWriter), r)
+		active.serve(handler, resWriter, r, reqLog)
 		finish(false)
 	})
 }
