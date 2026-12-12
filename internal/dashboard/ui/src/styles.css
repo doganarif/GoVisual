@@ -1,5 +1,6 @@
 @import "./workspace.css";
 @import "./review.css";
+@import "./flame.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

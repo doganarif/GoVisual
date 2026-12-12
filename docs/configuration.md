@@ -49,7 +49,8 @@ The dashboard is loopback-only by default. `WithAllowRemote` opts out of that re
 
 | Option | Description | Default | Example |
 | --- | --- | --- | --- |
-| `WithProfiling(bool)` | Enable per-request allocation, GC, goroutine, SQL, and outbound HTTP profiling | false | `govisual.WithProfiling(true)` |
+| `WithTracing(bool)` | Record [named spans and I/O timing](middleware-tracing.md) without a CPU sampler | false | `govisual.WithTracing(true)` |
+| `WithProfiling(bool)` | Include tracing and enable per-request CPU, allocation, GC, goroutine, SQL, and outbound HTTP profiling | false | `govisual.WithProfiling(true)` |
 | `WithProfileType(ProfileType)` | Which profiles to collect: `ProfileCPU`, `ProfileMemory`, `ProfileGoroutine`, `ProfileAll` | `ProfileAll` | `govisual.WithProfileType(govisual.ProfileCPU)` |
 | `WithProfileThreshold(duration)` | Only keep profiles for requests slower than this | 10ms | `govisual.WithProfileThreshold(50 * time.Millisecond)` |
 | `WithMaxProfileMetrics(int)` | Maximum number of profile records to retain | 1000 | `govisual.WithMaxProfileMetrics(500)` |

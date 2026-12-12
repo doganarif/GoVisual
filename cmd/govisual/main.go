@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"runtime/pprof"
@@ -19,6 +20,7 @@ import (
 
 	gv "github.com/doganarif/govisual/v3"
 	"github.com/doganarif/govisual/v3/internal/checkout"
+	"github.com/doganarif/govisual/v3/internal/dashboard"
 	"github.com/doganarif/govisual/v3/review"
 	"github.com/doganarif/govisual/v3/store"
 )
@@ -28,6 +30,7 @@ const usage = `govisual 3
   verify    (-demo | -url URL) [-variant NAME] [-case NAME] [-markdown]
   diff      before.json after.json               Compare single-variant snapshots
   inspect   -url URL [-id ID | -live | -errors]  Read request summaries as JSON
+  profile   -url URL -id ID                      Read the execution trace and sampled CPU tree
   capture   -url URL -id ID [-bodies]            Export an unverified case template
   test      [-package main] [-factory newHandler] case.json   Generate a Go test
   skill                                           Print the project skill
@@ -84,12 +87,12 @@ func run(args []string, out, diagnostics io.Writer) int {
 		fs.StringVar(&q.Case, "case", "", "registered scenario")
 		fs.StringVar(&q.Fault, "fault", "", "explore 500, 429, timeout or delay")
 		fs.BoolVar(&md, "markdown", false, "render a Markdown summary")
-	case "inspect", "capture":
+	case "inspect", "capture", "profile":
 		fs.StringVar(&id, "id", "", "request ID")
 		if cmd == "inspect" {
 			fs.BoolVar(&live, "live", false, "active requests")
 			fs.BoolVar(&onlyErrors, "errors", false, "failed requests")
-		} else {
+		} else if cmd == "capture" {
 			fs.BoolVar(&bodies, "bodies", false, "include sensitive captured bodies in local template")
 		}
 	default:
@@ -137,6 +140,22 @@ func run(args []string, out, diagnostics io.Writer) int {
 		}
 		if !report.Passed() {
 			return 1
+		}
+		return 0
+	}
+	if cmd == "profile" {
+		if id == "" {
+			return fail("profile requires -id")
+		}
+		var result dashboard.RequestProfile
+		if err := fetchID(target, "profile", id, nil, &result); err != nil {
+			return fail(err)
+		}
+		if result.ID != id {
+			return fail("profile ID mismatch")
+		}
+		if err := json.NewEncoder(out).Encode(result); err != nil {
+			return fail(err)
 		}
 		return 0
 	}
@@ -219,6 +238,10 @@ func template(l store.RequestLog, bodies bool) (review.Case, error) {
 }
 
 func fetch(target, path string, payload, dest any) error {
+	return fetchID(target, path, "", payload, dest)
+}
+
+func fetchID(target, path, id string, payload, dest any) error {
 	u, err := url.Parse(target)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !net.ParseIP(u.Hostname()).IsLoopback() && u.Hostname() != "localhost" {
 		return errors.New("use a loopback http dashboard, e.g. http://127.0.0.1:8787/__viz")
@@ -231,6 +254,9 @@ func fetch(target, path string, payload, dest any) error {
 		}
 	}
 	u = u.JoinPath("api", path)
+	if id != "" {
+		u.RawQuery = url.Values{"id": {id}}.Encode()
+	}
 	method := "GET"
 	var body io.Reader
 	if payload != nil {
@@ -279,6 +305,8 @@ func serve(addr string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Prime the demo with a real, local request so the graph opens with data.
+	app.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/checkout", nil))
 	server := http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
 	fmt.Fprintf(out, "Open http://%s/__viz/#review\n", ln.Addr())
 	return server.Serve(ln)
@@ -286,6 +314,7 @@ func serve(addr string, out io.Writer) error {
 
 func demoHandler() (http.Handler, error) {
 	mux := http.NewServeMux()
+	mux.Handle("POST /checkout", checkoutTrace())
 	mux.HandleFunc("GET /stream", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-store")
@@ -310,8 +339,23 @@ func demoHandler() (http.Handler, error) {
 	if _, err := suite.Run(context.Background(), review.Query{}); err != nil {
 		return nil, err
 	}
-	app := gv.Wrap(mux, gv.WithReview(suite), gv.WithProfiling(true), gv.WithProfileType(gv.ProfileGoroutine), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true))
+	app := gv.Wrap(mux, gv.WithReview(suite), gv.WithProfiling(true), gv.WithProfileType(gv.ProfileCPU|gv.ProfileGoroutine), gv.WithStackSampling(true), gv.WithResponseBodyLogging(true))
+	profiling := make(chan struct{}, 1)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/checkout" {
+			switch r.Header.Get("Sec-Fetch-Site") {
+			case "cross-site", "same-site":
+				http.Error(w, "use the local demo", 403)
+				return
+			}
+			select {
+			case profiling <- struct{}{}:
+				defer func() { <-profiling }()
+			default:
+				http.Error(w, "checkout in progress", 429)
+				return
+			}
+		}
 		// Only the built-in demo can offer the synthetic traffic button.
 		if r.URL.Path == "/__viz/api/requests" {
 			w.Header().Set("X-GoVisual-Demo", "checkout")

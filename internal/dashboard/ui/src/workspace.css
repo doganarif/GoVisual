@@ -170,7 +170,7 @@ html.dark {
 .gv-compare {
   white-space: nowrap;
 }
-@media (max-width: 1220px) {
+@media (max-width: 1310px) {
   .gv-header {
     gap: 16px;
     padding-inline: 16px;
@@ -185,7 +185,7 @@ html.dark {
     display: none;
   }
 }
-@media (max-width: 990px) {
+@media (max-width: 1050px) {
   .gv-header {
     height: 54px;
   }

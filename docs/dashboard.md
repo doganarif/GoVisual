@@ -30,6 +30,7 @@ handler := govisual.Wrap(
 - **Inbox** shows all captured requests.
 - **Errors** includes HTTP 4xx/5xx responses, requests with a recorded `Error`, and captured panics.
 - **Slow** shows requests that took at least 200ms.
+- **Flame graph** opens at `#flame`. Select a request, zoom into sampled CPU stacks and switch to the [execution timeline](middleware-tracing.md) for middleware, handler and function timings.
 - **Behavior review** compares calls and simulated writes across handlers registered with `WithReview`. See [the review guide](behavior-review.md).
 - **Analytics** summarizes throughput, response classes, latency, and endpoints. JSON/CSV export, client-local JSON import, and clearing the store are available here. Imported rows are temporary UI state and are replaced by the next authoritative live snapshot or reload.
 - **Agents** shows recent MCP activity when the same `*store.ActivityLog` is passed to GoVisual and the MCP module.

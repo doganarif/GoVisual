@@ -17,7 +17,8 @@ import (
 //	resp, err := client.Do(req.WithContext(r.Context()))
 //
 // Attribution goes through the request context, so outbound requests must
-// carry it, and profiling must be enabled via WithProfiling(true). A nil rt
+// carry it. WithTracing(true) records the method, status and timing. Enable
+// WithProfiling(true) for the full profile. A nil rt
 // wraps http.DefaultTransport.
 // Request and response headers are captured with credential values redacted.
 // Body capture is opt-in via WithTransportBodyLogging and is bounded by
@@ -93,7 +94,9 @@ func (t *vizTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			size = resp.ContentLength
 		}
 	}
-	if call != nil {
+	if call == nil {
+		profiling.TraceHTTP(req.Context(), req.Method, duration, status, err)
+	} else {
 		if resp != nil {
 			call.SetHeaders(false, resp.Header)
 		}

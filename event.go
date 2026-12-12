@@ -13,7 +13,7 @@ import (
 //	govisual.Event(r.Context(), "cache miss", "key", key, "tier", "redis")
 //
 // The event shows up in the request's log timeline, and in the middleware
-// trace when profiling is enabled. Key/value pairs follow the slog
+// trace when tracing or profiling is enabled. Key/value pairs follow the slog
 // convention; a call outside a captured request is a no-op.
 func Event(ctx context.Context, name string, kv ...any) {
 	var attrs map[string]any

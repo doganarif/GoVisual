@@ -20,6 +20,14 @@ Open [localhost:8787/__viz/#review](http://127.0.0.1:8787/__viz/#review). Switch
 
 The payment service is simulated in memory. No account, model key, database or payment credentials are needed.
 
+## See where a request spends its time
+
+For the flame graph preview, run `go run ./cmd/govisual demo` from this checkout. Open [Flame graph](http://127.0.0.1:8787/__viz/#flame) and click `main.rankOffers` to zoom into the work behind a quote. Switch to **Timeline** to see how long authorization took and which calls ran in parallel. **Block at auth** shows exactly where the request stopped.
+
+![A sampled checkout CPU flame graph with hot functions](docs/media/flame.png)
+
+Use `WithTracing(true)` for named middleware, handlers and function spans. Enable `WithProfiling(true)` to also sample CPU stacks. [Instrument a handler and read the results](docs/middleware-tracing.md).
+
 ## Inspect your app
 
 ```sh
@@ -77,6 +85,7 @@ On your own app, replace `-demo` with `-url http://127.0.0.1:8080/__viz` and use
 | Goal | Command |
 | --- | --- |
 | Find failures | `govisual inspect -url URL -errors` |
+| Read a completed request profile from this checkout | `go run ./cmd/govisual profile -url URL -id ID` |
 | Find active handlers | `govisual inspect -url URL -live` |
 | Start a fixture from captured traffic | `govisual capture -url URL -id ID > case.json` |
 | Generate a test after reviewing the fixture | `govisual test -package main -factory newHandler case.json > case_test.go` |

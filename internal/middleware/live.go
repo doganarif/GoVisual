@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/doganarif/govisual/v3/internal/profiling"
 	"github.com/doganarif/govisual/v3/store"
 	"github.com/google/pprof/profile"
 )
@@ -27,6 +28,7 @@ type pending struct {
 	log       store.RequestLog
 	writer    *responseWriter
 	collector *LogCollector
+	tracer    *RequestTracer
 }
 type Snapshot struct {
 	store.RequestLog
@@ -69,14 +71,15 @@ func (a *Active) serve(h http.Handler, w *responseWriter, r *http.Request, log *
 		a.mu.Lock()
 		p := a.entries[log.ID]
 		p.writer = w
+		p.tracer = GetTracer(r.Context())
 		p.log.RequestBody = log.RequestBody
 		a.mu.Unlock()
-		if a.sample {
-			pprof.Do(r.Context(), pprof.Labels("govisual.request", log.ID), func(ctx context.Context) {
-				h.ServeHTTP(wrapResponseWriter(w), r.WithContext(ctx))
-			})
-			return
-		}
+	}
+	if (a != nil && a.sample) || profiling.LabelCPU(r.Context()) {
+		pprof.Do(r.Context(), pprof.Labels("govisual.request", log.ID), func(ctx context.Context) {
+			h.ServeHTTP(wrapResponseWriter(w), r.WithContext(ctx))
+		})
+		return
 	}
 	h.ServeHTTP(wrapResponseWriter(w), r)
 }
@@ -101,6 +104,9 @@ func (a *Active) List(id string) []Snapshot {
 			l.Query = ""
 		} else {
 			l.Logs = p.collector.Snapshot()
+			if p.tracer != nil {
+				l.MiddlewareTrace = p.tracer.Maps()
+			}
 		}
 		if w := p.writer; w != nil && w.mu.TryLock() {
 			if w.wroteHeader {

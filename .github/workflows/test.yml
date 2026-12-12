@@ -71,6 +71,10 @@ jobs:
         working-directory: internal/dashboard/ui
         run: npm run typecheck
 
+      - name: Test dashboard
+        working-directory: internal/dashboard/ui
+        run: npm test
+
       - name: Build dashboard
         working-directory: internal/dashboard/ui
         run: npm run build

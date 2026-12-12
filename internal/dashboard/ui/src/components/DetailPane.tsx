@@ -1,5 +1,5 @@
 import { Stack, Brief, Stream } from "./Live";
-import { ArrowLeft, ArrowRight, MousePointerClick, Radio } from "lucide-preact";
+import { Maximize2, ArrowLeft, ArrowRight, MousePointerClick, Radio } from "lucide-preact";
 import { h, Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -79,7 +79,7 @@ export function DetailPane({
 
   // Lazy-load the flame graph the first time the Performance tab is shown.
   useEffect(() => {
-    if (tab !== "performance" || !request?.ID || request.Live || flame) return;
+    if (tab !== "performance" || !request?.ID || request.Live) return;
     const controller = new AbortController();
     api
       .getFlameGraph(request.ID, controller.signal)
@@ -627,18 +627,12 @@ function Trace({
   return (
     <Fragment>
       {mw.length > 0 && (
-        <section class="border border-zinc-200 rounded-lg">
-          <header class="px-4 py-2.5 border-b border-zinc-200">
-            <h3 class="text-sm font-medium">Middleware</h3>
-          </header>
-          <div class="divide-y divide-zinc-100">
-            {mw.map((m: any, i: number) => (
-              <div key={i} class="px-4 py-2 flex items-center justify-between text-xs">
-                <span class="font-mono">{m.name || `Middleware ${i + 1}`}</span>
-                <span class="text-zinc-500 font-mono">{formatDuration(m.duration || 0)}</span>
-              </div>
-            ))}
+        <section>
+          <div class="fg-embed">
+            <h3>Execution timeline</h3>
+            <a href="#flame"><Maximize2 size={14} /> Open flame graph</a>
           </div>
+          <FlameGraph key={request.ID} data={null} spans={mw} requestID={request.ID} />
         </section>
       )}
 
@@ -678,7 +672,7 @@ function Trace({
         <div class="text-xs text-zinc-500 text-center py-8">
           No trace data captured for this request.
           <br />
-          Enable profiling with <code class="font-mono bg-zinc-100 px-1 rounded">govisual.WithProfiling(true)</code> to see SQL queries and outbound HTTP calls.
+          Enable <code>govisual.WithTracing(true)</code> to time middleware and functions, or <code>govisual.WithProfiling(true)</code> to include CPU samples.
         </div>
       )}
     </Fragment>
@@ -746,16 +740,13 @@ function Performance({
         </section>
       )}
 
-      {flame && (
-        <section class="border border-zinc-200 rounded-lg">
-          <header class="px-4 py-2.5 border-b border-zinc-200">
-            <h3 class="text-sm font-medium">CPU flame graph</h3>
-          </header>
-          <div class="p-4 overflow-x-auto">
-            <FlameGraph data={flame} width={900} height={400} />
-          </div>
-        </section>
-      )}
+      <section>
+        <div class="fg-embed">
+          <h3>CPU flame graph</h3>
+          <a href="#flame"><Maximize2 size={14} /> Open flame graph</a>
+        </div>
+        <FlameGraph key={metrics.request_id} data={flame} requestID={metrics.request_id} />
+      </section>
     </Fragment>
   );
 }

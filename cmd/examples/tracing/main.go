@@ -1,3 +1,4 @@
+// The tracing example uses only public GoVisual APIs. All data stays local.
 package main
 
 import (
@@ -9,268 +10,157 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/doganarif/govisual/v3"
-	"github.com/doganarif/govisual/v3/internal/middleware"
-	_ "github.com/mattn/go-sqlite3"
+	gv "github.com/doganarif/govisual/v3"
+	"github.com/mattn/go-sqlite3"
 )
 
-// Example middleware that adds to the trace
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Get tracer from context
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.StartTrace("Logging Middleware", "middleware", map[string]interface{}{
-				"user_agent":  r.UserAgent(),
-				"remote_addr": r.RemoteAddr,
-			})
-			defer tracer.EndTrace(nil)
-		}
-
-		log.Printf("[%s] %s %s", time.Now().Format(time.RFC3339), r.Method, r.URL.Path)
+		log.Printf("%s %s", r.Method, r.URL.Path)
 		next.ServeHTTP(w, r)
 	})
 }
 
-// Auth middleware
+// A local fixture. Add ?blocked=1 to see a short circuit in the timeline.
 func authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.StartTrace("Authentication", "middleware", map[string]interface{}{
-				"auth_type": "bearer",
-			})
-			defer tracer.EndTrace(nil)
-		}
-
-		// Simulate auth check
 		time.Sleep(10 * time.Millisecond)
-
-		// Check for auth header
-		if auth := r.Header.Get("Authorization"); auth == "" {
-			tracer.RecordCustom("Auth Failed", map[string]interface{}{
-				"reason": "missing_header",
-			})
+		if r.URL.Query().Get("blocked") == "1" {
+			gv.Event(r.Context(), "Access denied")
+			http.Error(w, "demo access denied", http.StatusForbidden)
+			return
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
 
-// Database helper
-type Database struct {
-	db *sql.DB
-}
-
-func NewDatabase() (*Database, error) {
-	db, err := sql.Open("sqlite3", ":memory:")
+func newDatabase() (*sql.DB, error) {
+	sql.Register("traced-sqlite", gv.WrapDriver(&sqlite3.SQLiteDriver{}))
+	db, err := sql.Open("traced-sqlite", ":memory:")
 	if err != nil {
 		return nil, err
 	}
-
-	// Create sample table
+	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`
-		CREATE TABLE IF NOT EXISTS users (
-			id INTEGER PRIMARY KEY,
-			name TEXT,
-			email TEXT,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		)
-	`)
+  CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+  INSERT INTO users (name, email) VALUES
+   ('John Doe','john@example.com'),('Jane Smith','jane@example.com'),('Bob Wilson','bob@example.com');`)
 	if err != nil {
+		db.Close()
 		return nil, err
 	}
-
-	// Insert sample data
-	_, err = db.Exec(`
-		INSERT INTO users (name, email) VALUES 
-		('John Doe', 'john@example.com'),
-		('Jane Smith', 'jane@example.com'),
-		('Bob Wilson', 'bob@example.com')
-	`)
-	if err != nil {
-		return nil, err
-	}
-
-	return &Database{db: db}, nil
+	return db, nil
 }
 
-func (d *Database) GetUsers(ctx context.Context) ([]map[string]interface{}, error) {
-	tracer := middleware.GetTracer(ctx)
-	if tracer != nil {
-		tracer.StartTrace("Database Query", "sql", nil)
-		defer tracer.EndTrace(nil)
-	}
-
-	query := "SELECT id, name, email, created_at FROM users"
-	rows, err := d.db.QueryContext(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var users []map[string]interface{}
-	for rows.Next() {
-		var id int
-		var name, email, createdAt string
-		if err := rows.Scan(&id, &name, &email, &createdAt); err != nil {
-			continue
-		}
-		users = append(users, map[string]interface{}{
-			"id":         id,
-			"name":       name,
-			"email":      email,
-			"created_at": createdAt,
-		})
-	}
-
-	return users, nil
+type user struct {
+	ID      int       `json:"id"`
+	Name    string    `json:"name"`
+	Email   string    `json:"email"`
+	Created time.Time `json:"created_at"`
 }
 
-func main() {
-	// Initialize database
-	db, err := NewDatabase()
-	if err != nil {
-		log.Fatal("Failed to initialize database:", err)
-	}
-
-	// Create main handler
-	mux := http.NewServeMux()
-
-	// Home route
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.RecordCustom("Processing Request", map[string]interface{}{
-				"handler": "home",
-			})
-		}
-
-		response := map[string]interface{}{
-			"message":   "Welcome to GoVisual Tracing Example",
-			"timestamp": time.Now().Format(time.RFC3339),
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(response)
-	})
-
-	// Users route with database query
-	mux.HandleFunc("/api/users", func(w http.ResponseWriter, r *http.Request) {
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.StartTrace("Get Users Handler", "handler", nil)
-			defer tracer.EndTrace(nil)
-		}
-
-		// Simulate processing
-		time.Sleep(20 * time.Millisecond)
-
-		users, err := db.GetUsers(r.Context())
+func getUsers(ctx context.Context, db *sql.DB) ([]user, error) {
+	var users []user
+	err := gv.TraceFunc(ctx, "getUsers", func(child context.Context) error {
+		rows, err := db.QueryContext(child, "SELECT id, name, email, created_at FROM users")
 		if err != nil {
-			if tracer != nil {
-				tracer.RecordCustom("Database Error", map[string]interface{}{
-					"error": err.Error(),
-				})
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var u user
+			if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Created); err != nil {
+				return err
 			}
+			users = append(users, u)
+		}
+		return rows.Err()
+	})
+	return users, err
+}
+
+// A real RoundTrip with no network access.
+type fixture struct{}
+
+func (fixture) RoundTrip(req *http.Request) (*http.Response, error) {
+	select {
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	case <-time.After(250 * time.Millisecond):
+		return &http.Response{Request: req, StatusCode: 200, Header: make(http.Header), Body: http.NoBody}, nil
+	}
+}
+
+func app(db *sql.DB) http.Handler {
+	mux := http.NewServeMux()
+	handle := func(route, name string, fn http.HandlerFunc) {
+		mux.Handle(route, gv.TraceHandler(name, fn))
+	}
+	handle("/", "home", func(w http.ResponseWriter, r *http.Request) {
+		gv.Event(r.Context(), "Processing request")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"message": "Welcome to GoVisual Tracing Example", "timestamp": time.Now()})
+	})
+	handle("/api/users", "listUsers", func(w http.ResponseWriter, r *http.Request) {
+		users, err := getUsers(r.Context(), db)
+		if err != nil {
 			http.Error(w, "Database error", http.StatusInternalServerError)
 			return
 		}
-
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"users": users,
-			"count": len(users),
-		})
+		json.NewEncoder(w).Encode(map[string]any{"users": users, "count": len(users)})
 	})
-
-	// Slow endpoint for testing
-	mux.HandleFunc("/api/slow", func(w http.ResponseWriter, r *http.Request) {
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.StartTrace("Slow Handler", "handler", nil)
-			defer tracer.EndTrace(nil)
+	handle("/api/slow", "slowOperation", func(w http.ResponseWriter, r *http.Request) {
+		for _, step := range []struct {
+			name string
+			ms   int
+		}{{"validate", 50}, {"process", 100}, {"format", 30}} {
+			err := gv.TraceFunc(r.Context(), step.name, func(ctx context.Context) error {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Duration(step.ms) * time.Millisecond):
+					return nil
+				}
+			})
+			if err != nil {
+				return
+			}
 		}
-
-		// Multiple operations
-		if tracer != nil {
-			tracer.StartTrace("Step 1: Validation", "custom", nil)
-		}
-		time.Sleep(50 * time.Millisecond)
-		if tracer != nil {
-			tracer.EndTrace(nil)
-		}
-
-		if tracer != nil {
-			tracer.StartTrace("Step 2: Processing", "custom", nil)
-		}
-		time.Sleep(100 * time.Millisecond)
-		if tracer != nil {
-			tracer.EndTrace(nil)
-		}
-
-		if tracer != nil {
-			tracer.StartTrace("Step 3: Formatting", "custom", nil)
-		}
-		time.Sleep(30 * time.Millisecond)
-		if tracer != nil {
-			tracer.EndTrace(nil)
-		}
-
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"message":  "Slow operation completed",
-			"duration": "180ms",
-		})
+		json.NewEncoder(w).Encode(map[string]string{"message": "Slow operation completed", "duration": "180ms"})
 	})
-
-	// External API call example
-	mux.HandleFunc("/api/external", func(w http.ResponseWriter, r *http.Request) {
-		tracer := middleware.GetTracer(r.Context())
-		if tracer != nil {
-			tracer.StartTrace("External API Handler", "handler", nil)
-			defer tracer.EndTrace(nil)
+	client := &http.Client{Transport: gv.WrapTransport(fixture{})}
+	handle("/api/external", "external", func(w http.ResponseWriter, r *http.Request) {
+		req, err := http.NewRequestWithContext(r.Context(), "GET", "https://api.example.com/data", nil)
+		if err != nil {
+			http.Error(w, "invalid URL", 500)
+			return
 		}
-
-		// Simulate external HTTP call
-		if tracer != nil {
-			tracer.RecordHTTP("GET", "https://api.example.com/data",
-				250*time.Millisecond, 200, nil)
+		res, err := client.Do(req)
+		if err != nil {
+			http.Error(w, "fixture failed", 502)
+			return
 		}
-		time.Sleep(250 * time.Millisecond)
-
+		res.Body.Close()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"message": "External data fetched",
-			"source":  "api.example.com",
-		})
+		json.NewEncoder(w).Encode(map[string]string{"message": "External data fetched", "source": "api.example.com"})
 	})
+	auth := gv.TraceMiddleware("authorize", authMiddleware)
+	logging := gv.TraceMiddleware("log", loggingMiddleware)
+	return gv.Wrap(logging(auth(mux)), gv.WithProfiling(true), gv.WithProfileThreshold(time.Millisecond),
+		gv.WithRequestBodyLogging(true), gv.WithResponseBodyLogging(true))
+}
 
-	// Apply middleware chain
-	handler := http.Handler(mux)
-	handler = authMiddleware(handler)
-	handler = loggingMiddleware(handler)
-
-	// Wrap with GoVisual middleware
-	visualHandler := govisual.Wrap(handler,
-		govisual.WithDashboardPath("/__viz"),
-		govisual.WithRequestBodyLogging(true),
-		govisual.WithResponseBodyLogging(true),
-		govisual.WithProfiling(true),
-		govisual.WithProfileThreshold(1*time.Millisecond),
-	)
-
-	// Start server
-	fmt.Println("Server starting on http://localhost:8090")
-	fmt.Println("Dashboard available at http://localhost:8090/__viz")
-	fmt.Println("")
-	fmt.Println("Try these endpoints to see tracing:")
-	fmt.Println("  - http://localhost:8090/")
-	fmt.Println("  - http://localhost:8090/api/users")
-	fmt.Println("  - http://localhost:8090/api/slow")
-	fmt.Println("  - http://localhost:8090/api/external")
-	fmt.Println("")
-	fmt.Println("Then check the Trace tab in the dashboard!")
-
-	log.Fatal(http.ListenAndServe(":8090", visualHandler))
+func main() {
+	db, err := newDatabase()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	fmt.Println("Visit http://127.0.0.1:8090/api/users and http://127.0.0.1:8090/api/users?blocked=1")
+	fmt.Println("Open http://127.0.0.1:8090/__viz/#flame and select Timeline")
+	if err := http.ListenAndServe("127.0.0.1:8090", app(db)); err != nil {
+		log.Print(err)
+	}
 }

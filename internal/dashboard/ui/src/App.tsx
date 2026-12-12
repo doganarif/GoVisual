@@ -1,3 +1,4 @@
+import { ProfilePage } from "./components/ProfilePage";
 import { Review } from "./components/Review";
 import { h, Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
@@ -68,7 +69,7 @@ export function App() {
   const [detail, setDetail] = useState<RequestLog | null>(null);
   const activeId = selected?.Live ? selected.ID : "";
   useEffect(() => {
-    if (!["inbox", "errors", "slow"].includes(view)) return;
+    if (!["inbox", "errors", "slow", "flame"].includes(view)) return;
     const c = new AbortController();
     let timer: number;
     async function refresh() {
@@ -172,7 +173,7 @@ export function App() {
   // selection so the right pane shows the empty state rather than a row
   // that doesn't appear anywhere.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || view === "flame") return;
     const current = filtered.find((r) => r.ID === selected.ID);
     if (selected.Live && current && !current.Live) {
       setSelected(current);
@@ -188,7 +189,7 @@ export function App() {
     ) {
       setSelected(null);
     }
-  }, [filtered, selected?.ID]);
+  }, [filtered, selected?.ID, view]);
 
   // Keep selection by ID while the completed SSE snapshot catches up.
   const current = selected?.Live
@@ -313,6 +314,18 @@ export function App() {
               }
             />
           </Fragment>
+        ) : view === "flame" ? (
+          <ProfilePage
+            requests={requests}
+            selected={current}
+            active={active}
+            onSelect={setSelected}
+            onCapture={(row) => {
+              setRequests((prev) => dedupeRequests([row, ...prev]));
+              setSelected(row);
+            }}
+            demo={demo}
+          />
         ) : view === "review" ? (
           <Review
             demoStream={demo ? startStream : undefined}
@@ -390,6 +403,8 @@ function statusKey(s: number): "2xx" | "3xx" | "4xx" | "5xx" | null {
 
 function titleFor(v: View): string {
   switch (v) {
+    case "flame":
+      return "Flame graph";
     case "review":
       return "Behavior review";
     case "inbox":

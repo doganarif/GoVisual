@@ -330,6 +330,17 @@ govisual.WithSystemInfo("GOPATH", "GOOS")
 
 ## Profiling Options
 
+### `WithTracing`, `TraceMiddleware`, `TraceHandler` and `TraceFunc`
+
+```go
+func WithTracing(enabled bool) Option
+func TraceMiddleware(name string, wrap func(http.Handler) http.Handler) func(http.Handler) http.Handler
+func TraceHandler(name string, h http.Handler) http.Handler
+func TraceFunc(ctx context.Context, name string, fn func(context.Context) error) error
+```
+
+Enable tracing on the outer `Wrap`. The wrappers record nested wall-clock intervals, including calls to `next`. Pass the provided child context to instrumented dependencies. Profiling includes tracing and can also collect sampled CPU stacks. See [the complete example](middleware-tracing.md).
+
 ### `WithProfiling`
 
 ```go
@@ -407,7 +418,7 @@ govisual.WithMaxProfileMetrics(500)
 func WrapDriver(d driver.Driver) driver.Driver
 ```
 
-Instruments a `database/sql` driver so queries executed with a request's context appear on that request's profile in the dashboard. Register the wrapped driver once and open the database through it. Requires `WithProfiling(true)` and queries must use the `*Context` variants with the request's context.
+Instruments a `database/sql` driver so queries executed with a request's context appear on that request's profile in the dashboard. Register the wrapped driver once and open the database through it. Use `WithTracing(true)` for timings or `WithProfiling(true)` for the query text. Queries must use the `*Context` variants with the request's context.
 
 **Example:**
 
@@ -430,7 +441,7 @@ db, err := sql.Open("postgres+viz", dsn)
 func WrapTransport(rt http.RoundTripper, opts ...TransportOption) http.RoundTripper
 ```
 
-Instruments an `http.RoundTripper` so outbound HTTP calls made while handling a request appear on that request's profile. A nil `rt` wraps `http.DefaultTransport`. Requires `WithProfiling(true)` and outbound requests must carry the incoming request's context.
+Instruments an `http.RoundTripper` so outbound HTTP calls made while handling a request appear on that request's profile. A nil `rt` wraps `http.DefaultTransport`. Use `WithTracing(true)` for timings or `WithProfiling(true)` for full call details. Outbound requests must carry the incoming request's context.
 
 **Example:**
 

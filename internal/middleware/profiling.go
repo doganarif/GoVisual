@@ -46,26 +46,12 @@ func WrapWithProfilingLimitsAndErrorHandler(handler http.Handler, st store.Store
 
 		reqLog := store.NewRequestLog(r)
 
-		tracer := NewRequestTracer(reqLog.ID)
-		tracer.StartTrace("Request Handler", "handler", map[string]interface{}{
-			"method": r.Method,
-			"path":   r.URL.Path,
-			"query":  r.URL.RawQuery,
-		})
-
 		ctx, collector := WithLogCollector(r.Context())
 		active := begin(pathMatcher, reqLog, collector)
 		defer active.end(reqLog.ID)
-		ctx = WithTracer(ctx, tracer)
-		// Register the tracer as a TracerSink so the profiler forwards SQL/HTTP
-		// events into the tracer's child traces.
-		ctx = profiling.WithTracerSink(ctx, tracer)
-
 		if profiler != nil {
 			ctx = profiler.StartProfiling(ctx, reqLog.ID)
 		}
-		r = r.WithContext(ctx)
-
 		var requestBodyErr error
 		if logRequestBody && r.Body != nil {
 			bodyBytes, restoredBody, err := captureRequestBody(r.Body, maxBody)
@@ -86,9 +72,26 @@ func WrapWithProfilingLimitsAndErrorHandler(handler http.Handler, st store.Store
 			resWriter.buffer = &bytes.Buffer{}
 		}
 
+		tracer := NewRequestTracer(reqLog.ID)
+		tracer.StartTrace("Request Handler", "handler", map[string]interface{}{
+			"method": r.Method,
+			"path":   r.URL.Path,
+			"query":  r.URL.RawQuery,
+		})
+
+		ctx = WithTracer(ctx, tracer)
+		// Register the tracer as a TracerSink so the profiler forwards SQL/HTTP
+		// events into the tracer's child traces.
+		ctx = profiling.WithTracerSink(ctx, tracer)
+
+		r = r.WithContext(ctx)
 		start := time.Now()
 		finish := func(panicErr error) {
 			reqLog.Duration = time.Since(start).Milliseconds()
+			// Stop the handler clock before flushing the process CPU sampler.
+			tracer.EndTrace(panicErr)
+			tracer.Complete()
+			reqLog.MiddlewareTrace = tracer.Maps()
 
 			if profiler != nil {
 				if metrics := profiler.EndProfiling(ctx); metrics != nil {
@@ -101,30 +104,6 @@ func WrapWithProfilingLimitsAndErrorHandler(handler http.Handler, st store.Store
 				// The handler died before writing; the client effectively
 				// sees a failed request.
 				reqLog.StatusCode = http.StatusInternalServerError
-			}
-
-			tracer.EndTrace(panicErr)
-			tracer.Complete()
-
-			reqLog.MiddlewareTrace = make([]map[string]interface{}, 0)
-			for _, trace := range tracer.GetTraces() {
-				traceMap := map[string]interface{}{
-					"name":       trace.Name,
-					"type":       trace.Type,
-					"start_time": trace.StartTime,
-					"end_time":   trace.EndTime,
-					// Keep the top-level duration in milliseconds for compatibility
-					// with persisted v2.0.0 RequestLog records. Nested TraceEntry
-					// durations are time.Duration values encoded as nanoseconds.
-					"duration": trace.Duration.Milliseconds(),
-					"status":   trace.Status,
-					"details":  trace.Details,
-					"children": trace.Children,
-				}
-				if trace.Error != "" {
-					traceMap["error"] = trace.Error
-				}
-				reqLog.MiddlewareTrace = append(reqLog.MiddlewareTrace, traceMap)
 			}
 
 			if v := r.Context().Value(MiddlewareStackKey{}); v != nil {

@@ -76,6 +76,10 @@ export interface Bottleneck {
 }
 
 export interface FlameGraphNode {
+  samples?: number;
+  self?: number;
+  file?: string;
+  line?: number;
   name: string;
   value: number;
   percentage?: string;

@@ -53,7 +53,7 @@ func Wrap(handler http.Handler, opts ...Option) http.Handler {
 		config.suite = nil
 	}
 	var wrapped http.Handler
-	if profiler != nil {
+	if profiler != nil || config.tracing {
 		wrapped = middleware.WrapWithProfilingLimitsAndErrorHandler(
 			handler, requestStore,
 			config.LogRequestBody, config.LogResponseBody,
