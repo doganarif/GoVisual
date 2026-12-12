@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/doganarif/govisual/v2"
-	"github.com/doganarif/govisual/v2/internal/middleware"
+	"github.com/doganarif/govisual/v3"
+	"github.com/doganarif/govisual/v3/internal/middleware"
 	_ "github.com/mattn/go-sqlite3"
 )
 

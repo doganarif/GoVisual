@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/v3"
 	_ "github.com/mattn/go-sqlite3"
 )
 

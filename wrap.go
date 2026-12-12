@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/doganarif/govisual/v2/internal/dashboard"
-	"github.com/doganarif/govisual/v2/internal/middleware"
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/dashboard"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // Wrap wraps an http.Handler with the govisual request visualization middleware

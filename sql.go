@@ -3,7 +3,7 @@ package govisual
 import (
 	"database/sql/driver"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
+	"github.com/doganarif/govisual/v3/internal/profiling"
 )
 
 // WrapDriver instruments a database/sql driver so queries executed with a

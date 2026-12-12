@@ -13,15 +13,15 @@ This guide covers installing GoVisual for your Go web applications.
 The simplest way to install GoVisual is via Go modules:
 
 ```bash
-go get github.com/doganarif/govisual/v2
+go get github.com/doganarif/govisual/v3
 ```
 
 The core module has no database drivers or gRPC. Add-ons install separately, only when you use them:
 
 ```bash
-go get github.com/doganarif/govisual/store/postgres   # or redis, sqlite, mongodb
+go get github.com/doganarif/govisual/store/postgres/v2   # or redis, sqlite, mongodb
 go get github.com/doganarif/govisual/telemetry        # OpenTelemetry export
-go get github.com/doganarif/govisual/mcp              # MCP server for coding agents
+go get github.com/doganarif/govisual/mcp/v2              # MCP server for coding agents
 ```
 
 ## Verifying Installation
@@ -34,7 +34,7 @@ package main
 import (
     "fmt"
     "net/http"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
 )
 
 func main() {

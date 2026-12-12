@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/doganarif/govisual/telemetry"
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/v3"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

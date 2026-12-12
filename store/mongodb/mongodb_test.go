@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/doganarif/govisual/v2/store/storetest"
+	"github.com/doganarif/govisual/v3/store/storetest"
 )
 
 func TestMongoDBStore(t *testing.T) {

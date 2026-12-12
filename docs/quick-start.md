@@ -12,7 +12,7 @@ package main
 import (
     "fmt"
     "net/http"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
 )
 
 func main() {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // mockStore implements store.Store for testing

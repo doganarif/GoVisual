@@ -8,8 +8,8 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // ProfilingConfig contains configuration for profiling middleware

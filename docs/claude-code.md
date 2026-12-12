@@ -12,9 +12,9 @@ package main
 import (
 	"net/http"
 
-	gvmcp "github.com/doganarif/govisual/mcp"
-	"github.com/doganarif/govisual/v2"
-	"github.com/doganarif/govisual/v2/store"
+	gvmcp "github.com/doganarif/govisual/mcp/v2"
+	"github.com/doganarif/govisual/v3"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 func main() {

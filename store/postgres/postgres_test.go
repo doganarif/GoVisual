@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/doganarif/govisual/v2/store"
-	"github.com/doganarif/govisual/v2/store/storetest"
+	"github.com/doganarif/govisual/v3/store"
+	"github.com/doganarif/govisual/v3/store/storetest"
 )
 
 func TestPostgresStore(t *testing.T) {

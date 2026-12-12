@@ -3,8 +3,8 @@
 package govisual
 
 import (
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // Store is the storage interface for captured requests. See the store

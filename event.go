@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/middleware"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/middleware"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // Event annotates the current request with a named application event:

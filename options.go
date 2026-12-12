@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/internal/profiling"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // DashboardAuth authorizes a request to the dashboard. Return true to allow,
@@ -169,7 +169,7 @@ func WithIgnorePaths(patterns ...string) Option {
 
 // WithStore sets the storage backend for captured requests. Construct one
 // from a storage module, e.g. postgres.New(...) from
-// github.com/doganarif/govisual/store/postgres. Without this option an
+// github.com/doganarif/govisual/store/postgres/v2. Without this option an
 // in-memory store bounded by WithMaxRequests is used.
 func WithStore(s store.Store) Option {
 	return func(c *Config) {

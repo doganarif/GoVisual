@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // maxLogsPerRequest bounds how many log lines a single request may retain,

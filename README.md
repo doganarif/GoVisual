@@ -26,14 +26,14 @@ Upgrading from v0.2.1? See [Upgrading](#upgrading-from-v021) below.
 ## Install
 
 ```bash
-go get github.com/doganarif/govisual/v2
+go get github.com/doganarif/govisual/v3
 ```
 
 The core has no database drivers, no gRPC, no OTel SDK. Add-ons install separately:
 
 ```bash
-go get github.com/doganarif/govisual/mcp              # MCP server for coding agents
-go get github.com/doganarif/govisual/store/postgres   # or redis, sqlite, mongodb
+go get github.com/doganarif/govisual/mcp/v2              # MCP server for coding agents
+go get github.com/doganarif/govisual/store/postgres/v2   # or redis, sqlite, mongodb
 go get github.com/doganarif/govisual/telemetry        # OpenTelemetry export
 ```
 
@@ -45,7 +45,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/v3"
 )
 
 func main() {
@@ -73,9 +73,9 @@ package main
 import (
 	"net/http"
 
-	gvmcp "github.com/doganarif/govisual/mcp"
-	"github.com/doganarif/govisual/v2"
-	"github.com/doganarif/govisual/v2/store"
+	gvmcp "github.com/doganarif/govisual/mcp/v2"
+	"github.com/doganarif/govisual/v3"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 func main() {
@@ -114,7 +114,7 @@ Wrap your database driver. Queries executed with the request's context land on t
 import (
 	"database/sql"
 
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/v3"
 	_ "github.com/mattn/go-sqlite3" // your driver of choice
 )
 
@@ -201,8 +201,8 @@ By default requests live in memory bounded by `WithMaxRequests` (100). For persi
 
 ```go
 import (
-	"github.com/doganarif/govisual/store/postgres"
-	"github.com/doganarif/govisual/v2"
+	"github.com/doganarif/govisual/store/postgres/v2"
+	"github.com/doganarif/govisual/v3"
 )
 
 st, err := postgres.New(
@@ -313,7 +313,7 @@ The dashboard sees every captured request and response, so v2 defaults are conse
 
 Three breaking changes:
 
-1. **Module path.** `github.com/doganarif/govisual` becomes `github.com/doganarif/govisual/v2`. Update imports.
+1. **Module path.** `github.com/doganarif/govisual` becomes `github.com/doganarif/govisual/v3`. Update imports.
 2. **Storage options moved.** `WithMemoryStorage`, `WithPostgresStorage`, `WithSQLiteStorage`, `WithSQLiteStorageDB`, `WithRedisStorage`, `WithMongoDBStorage` are gone. Install the backend module you want and pass the constructor to `WithStore(...)`. See the Storage section above.
 3. **OpenTelemetry moved.** `WithOpenTelemetry`, `WithServiceName`, `WithServiceVersion`, `WithOTelEndpoint`, `WithOTelInsecure`, `WithOTelExporter` are gone. Install `github.com/doganarif/govisual/telemetry` and wrap your mux with `telemetry.Wrap(mux, telemetry.Config{...})` before handing it to `govisual.Wrap`.
 

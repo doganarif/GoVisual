@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/doganarif/govisual/v2/store"
+	"github.com/doganarif/govisual/v3/store"
 )
 
 // DefaultMaxBodyBytes is the default cap for captured request/response body size.

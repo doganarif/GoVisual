@@ -3,7 +3,7 @@
 All configuration is done through option functions passed to `govisual.Wrap()`.
 
 ```go
-import "github.com/doganarif/govisual/v2"
+import "github.com/doganarif/govisual/v3"
 
 handler := govisual.Wrap(
     originalHandler,
@@ -57,7 +57,7 @@ The dashboard is loopback-only by default. `WithAllowRemote` opts out of that re
 ### Basic Setup
 
 ```go
-import "github.com/doganarif/govisual/v2"
+import "github.com/doganarif/govisual/v3"
 
 handler := govisual.Wrap(
     mux,
@@ -92,8 +92,8 @@ handler := govisual.Wrap(
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/postgres"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/postgres/v2"
 )
 
 pg, err := postgres.New(
@@ -137,8 +137,8 @@ handler := govisual.Wrap(
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/redis"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/redis/v2"
 )
 
 rdb, err := redis.New("redis://localhost:6379/0", 500, 86400)

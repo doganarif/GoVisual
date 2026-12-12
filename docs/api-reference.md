@@ -13,7 +13,7 @@ Wraps an HTTP handler with GoVisual middleware. Captures requests, serves the da
 **Example:**
 
 ```go
-import "github.com/doganarif/govisual/v2"
+import "github.com/doganarif/govisual/v3"
 
 handler := govisual.Wrap(mux, govisual.WithRequestBodyLogging(true))
 ```
@@ -146,8 +146,8 @@ Sets the storage backend for captured requests. Construct one from a storage mod
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
-    "github.com/doganarif/govisual/store/postgres"
+    "github.com/doganarif/govisual/v3"
+    "github.com/doganarif/govisual/store/postgres/v2"
 )
 
 pg, err := postgres.New(connStr, "govisual_requests", 500)
@@ -400,7 +400,7 @@ Instruments a `database/sql` driver so queries executed with a request's context
 ```go
 import (
     "database/sql"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
     "github.com/lib/pq"
 )
 
@@ -479,7 +479,7 @@ Wraps a `slog.Handler` so log records emitted with a request's context are also 
 import (
     "log/slog"
     "os"
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
 )
 
 logger := slog.New(govisual.SlogHandler(slog.NewJSONHandler(os.Stdout, nil)))
@@ -508,7 +508,7 @@ govisual.Event(r.Context(), "cache miss", "key", key, "tier", "redis")
 
 ## store Package
 
-Import path: `github.com/doganarif/govisual/v2/store`
+Import path: `github.com/doganarif/govisual/v3/store`
 
 ### `Store` Interface
 
@@ -581,7 +581,7 @@ Each backend is a separate Go module. Install with `go get` and pass the result 
 ### `postgres.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/postgres
+// module: github.com/doganarif/govisual/store/postgres/v2
 func New(connStr, tableName string, capacity int) (*Store, error)
 ```
 
@@ -596,7 +596,7 @@ pg, err := postgres.New("postgres://user:pass@localhost:5432/db?sslmode=disable"
 ### `redis.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/redis
+// module: github.com/doganarif/govisual/store/redis/v2
 func New(connStr string, capacity int, ttlSeconds int) (*Store, error)
 ```
 
@@ -613,7 +613,7 @@ rdb, err := redis.New("redis://localhost:6379/0", 500, 86400)
 ### `sqlite.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/sqlite
+// module: github.com/doganarif/govisual/store/sqlite/v2
 func New(dbPath, tableName string, capacity int) (*Store, error)
 ```
 
@@ -646,7 +646,7 @@ sq, err := sqlite.NewWithDB(db, "govisual_requests", 500)
 ### `mongodb.New`
 
 ```go
-// module: github.com/doganarif/govisual/store/mongodb
+// module: github.com/doganarif/govisual/store/mongodb/v2
 func New(uri, databaseName, collectionName string, capacity int) (*Store, error)
 ```
 
@@ -678,7 +678,7 @@ Initializes an exporter from `cfg` and returns the handler instrumented with tra
 
 ```go
 import (
-    "github.com/doganarif/govisual/v2"
+    "github.com/doganarif/govisual/v3"
     "github.com/doganarif/govisual/telemetry"
 )
 

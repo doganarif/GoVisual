@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/doganarif/govisual/v2/internal/profiling"
+	"github.com/doganarif/govisual/v3/internal/profiling"
 )
 
 // WrapTransport instruments an http.RoundTripper so outbound calls made
