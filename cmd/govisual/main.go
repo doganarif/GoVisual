@@ -28,6 +28,7 @@ const usage = `govisual 3
   diff      before.json after.json               Compare single-variant snapshots
   inspect   -url URL [-id ID | -live | -errors]  Read request summaries as JSON
   capture   -url URL -id ID [-bodies]            Export an unverified case template
+  test      [-package main] [-factory newHandler] case.json   Generate a Go test
   skill                                           Print the project skill
 URL is the loopback dashboard URL, including its mount path.
 verify exits 0 for passing checks, 1 for failed checks and 2 for errors or exploration.
@@ -48,6 +49,12 @@ func run(args []string, out, diagnostics io.Writer) int {
 		}
 		if !ok {
 			return 1
+		}
+		return 0
+	}
+	if cmd == "test" {
+		if err := generate(args[1:], out, diagnostics); err != nil {
+			return fail(err)
 		}
 		return 0
 	}

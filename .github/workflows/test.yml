@@ -84,7 +84,21 @@ jobs:
       - name: Test core module
         env:
           GOTOOLCHAIN: local
-        run: go test -v ./...
+        run: |
+          go test -race ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/govisual" ./cmd/govisual
+
+      - name: Verify the checkout example
+        run: |
+          gv="$RUNNER_TEMP/govisual"
+          rc=0
+          "$gv" verify -demo -variant retry > "$RUNNER_TEMP/before.json" || rc=$?
+          test "$rc" -eq 1
+          "$gv" verify -demo -variant stable-key > "$RUNNER_TEMP/after.json"
+          "$gv" diff "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" > "$RUNNER_TEMP/diff.json"
+          grep -q 'call 2 key changed' "$RUNNER_TEMP/diff.json"
+          "$gv" verify -demo -variant stable-key -markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test Go 1.24 submodules
         env:

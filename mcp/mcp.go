@@ -102,7 +102,7 @@ func Handler(st store.Store, opts ...Option) http.Handler {
 }
 
 func newServer(st store.Store, cfg *config) *sdk.Server {
-	srv := sdk.NewServer(&sdk.Implementation{Name: "govisual", Version: "3.0.0-rc.1"}, nil)
+	srv := sdk.NewServer(&sdk.Implementation{Name: "govisual", Version: "3.0.0"}, nil)
 	registerReview(srv, cfg)
 	registerReadTools(srv, st, cfg)
 	registerReplayTools(srv, st, cfg)
