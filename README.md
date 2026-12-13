@@ -1,3 +1,5 @@
+![GoVisual — HTTP tracing for Go](.github/cover.png)
+
 # GoVisual 3
 
 **Debug Go HTTP requests and verify what changed after a fix.** Inspect running handlers, replay local scenarios and give your coding agent a regression test it can run.
