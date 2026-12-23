@@ -1,8 +1,9 @@
 package telemetry
 
 import (
+	"bufio"
 	"context"
-
+	"net"
 	"net/http"
 
 	"go.opentelemetry.io/otel"
@@ -89,4 +90,21 @@ func Wrap(handler http.Handler, cfg Config) (http.Handler, func(context.Context)
 		return handler, nil, err
 	}
 	return NewMiddleware(handler, cfg.ServiceName, cfg.ServiceVersion), shutdown, nil
+}
+
+// Unwrap lets http.ResponseController reach the server's ResponseWriter.
+func (wrw *wrappedResponseWriter) Unwrap() http.ResponseWriter {
+	return wrw.ResponseWriter
+}
+
+// Flush forwards to the underlying writer so streaming handlers (SSE) keep
+// working. A writer that cannot flush is ignored, as with a plain handler.
+func (wrw *wrappedResponseWriter) Flush() {
+	_ = http.NewResponseController(wrw.ResponseWriter).Flush()
+}
+
+// Hijack forwards to the underlying writer so connection upgrades such as
+// WebSockets keep working.
+func (wrw *wrappedResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(wrw.ResponseWriter).Hijack()
 }
