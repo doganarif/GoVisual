@@ -75,7 +75,12 @@ func Handler(st store.Store, opts ...Option) http.Handler {
 	}
 
 	srv := newServer(st, cfg)
-	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, nil)
+	// The SDK serves protocol 2026-07-28 only when stateless, and by default
+	// leaves a tool running after its client disconnects.
+	mcpHandler := sdk.NewStreamableHTTPHandler(
+		func(*http.Request) *sdk.Server { return srv },
+		&sdk.StreamableHTTPOptions{Stateless: true, PropagateRequestCancellation: true},
+	)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestScheme := "http"

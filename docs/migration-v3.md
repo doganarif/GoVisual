@@ -13,7 +13,7 @@ The v3 core and its add-ons share the same request and store types. Upgrade impo
 | MongoDB | /store/mongodb | `github.com/doganarif/govisual/store/mongodb/v2` |
 | Telemetry | /telemetry | unchanged |
 
-1. Update imports, then run `go mod tidy` and `go test ./...`. Core requires Go 1.24 or newer. Telemetry and the examples require Go 1.25 or newer.
+1. Update imports, then run `go mod tidy` and `go test ./...`. Core requires Go 1.24 or newer. MCP, telemetry and the examples require Go 1.25 or newer.
 2. Keep your existing `govisual.Wrap` configuration. `WrapTransport` now accepts variadic options. If you assigned it to a fixed function type, adapt it with `func(rt http.RoundTripper) http.RoundTripper { return govisual.WrapTransport(rt) }`. Use named fields for `store.HTTPCall` literals.
 3. Review capture policy. Profiled outbound headers are now captured with standard credential headers redacted. Body logging, stack samples, registered review suites and live replay require explicit configuration.
 4. Requests appear in the inbox while active. Persistent stores still receive a single final record. The transient list holds at most 512 simultaneous requests, bounded by the configured request capacity. Excess traffic still completes normally.

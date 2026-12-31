@@ -392,6 +392,40 @@ func TestAwaitRequest(t *testing.T) {
 	}
 }
 
+func TestAwaitRequestStopsWhenClientDisconnects(t *testing.T) {
+	activity := store.NewActivityLog(10)
+	recorded, unsubscribe := activity.Subscribe()
+	defer unsubscribe()
+	srv := httptest.NewServer(Handler(store.NewMemory(10), WithActivityLog(activity)))
+	defer srv.Close()
+
+	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: srv.URL}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer session.Close()
+	if got := session.InitializeResult().ProtocolVersion; got != "2026-07-28" {
+		t.Fatalf("protocol version = %q, want 2026-07-28", got)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	args := map[string]any{"timeout_seconds": 10}
+	if _, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "await_request", Arguments: args}); err == nil {
+		t.Fatal("await_request returned without a matching request")
+	}
+
+	select {
+	case <-recorded:
+	case <-time.After(3 * time.Second):
+		t.Fatal("await_request kept running after its client disconnected")
+	}
+	if got := activity.List(1)[0].Error; got != context.Canceled.Error() {
+		t.Fatalf("await_request error = %q, want %q", got, context.Canceled)
+	}
+}
+
 func TestAwaitRequestDoesNotMissNonNotifyingBurst(t *testing.T) {
 	st := store.NewMemory(200)
 	s := connect(t, st, nil)
