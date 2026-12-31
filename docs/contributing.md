@@ -4,7 +4,7 @@ Thanks for helping improve GoVisual. Keep changes focused, add tests for behavio
 
 ## Prerequisites
 
-- Go 1.24 for the core, MCP, and storage modules; Go 1.25 for telemetry and examples (or Go 1.25 for the full repository)
+- Go 1.24 for the core and storage modules; Go 1.25 for MCP, telemetry and examples (or Go 1.25 for the full repository)
 - Node.js 22 and npm for dashboard work
 - Docker for PostgreSQL, Redis, MongoDB, and integration examples
 - CGO and SQLite development headers for the SQLite module

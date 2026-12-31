@@ -111,7 +111,7 @@ jobs:
           REDIS_CONN: redis://localhost:6379/0
           MONGO_URI: mongodb://root:root@localhost:27017
         run: |
-          for m in store/postgres store/redis store/mongodb store/sqlite mcp; do
+          for m in store/postgres store/redis store/mongodb store/sqlite; do
             echo "== $m"
             (cd "$m" && go test -v ./...)
           done
@@ -126,4 +126,5 @@ jobs:
           GOTOOLCHAIN: local
         run: |
           (cd telemetry && go test -v ./...)
+          (cd mcp && go test -v ./...)
           (cd cmd/examples && go build ./...)

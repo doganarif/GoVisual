@@ -2,6 +2,19 @@
 
 All notable changes to GoVisual are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [mcp/v2.1.0] - 2026-12-31
+
+This release changes only the MCP module.
+
+### Changed
+
+- The MCP module uses Go MCP SDK v1.9.1, serves protocol 2026-07-28 and requires Go 1.25. The endpoint is now stateless: it no longer issues `Mcp-Session-Id`, and GET and DELETE return 405.
+- On protocol 2026-07-28, a tool call stops when its client disconnects. With an older protocol version, `await_request` runs until it matches or times out.
+
+### Security
+
+- Go MCP SDK v1.0.0 is affected by four high-severity advisories, all fixed by v1.4.1: [GHSA-wvj2-96wp-fq3f](https://github.com/modelcontextprotocol/go-sdk/security/advisories/GHSA-wvj2-96wp-fq3f), [GHSA-xw59-hvm2-8pj6](https://github.com/modelcontextprotocol/go-sdk/security/advisories/GHSA-xw59-hvm2-8pj6), [GHSA-89xv-2j6f-qhc8](https://github.com/modelcontextprotocol/go-sdk/security/advisories/GHSA-89xv-2j6f-qhc8) and [GHSA-q382-vc8q-7jhj](https://github.com/modelcontextprotocol/go-sdk/security/advisories/GHSA-q382-vc8q-7jhj).
+
 ## [v3.1.0] - 2026-12-12
 
 ### Added
